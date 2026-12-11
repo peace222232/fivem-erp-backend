@@ -1,0 +1,47 @@
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import morgan from 'morgan';
+
+import authRoutes from './routes/authRoutes.js';
+import clientRoutes from './routes/clientRoutes.js';
+import consigneeRoutes from './routes/consigneeRoutes.js';
+import vesselRoutes from './routes/vesselRoutes.js';
+import dashboardRoutes from './routes/dashboardRoutes.js';
+import { notFound, errorHandler } from './middleware/errorHandler.js';
+
+export function createApp() {
+  const app = express();
+
+  // Render sits behind a proxy; needed for correct client IPs in rate limiting.
+  app.set('trust proxy', 1);
+
+  const allowed = (process.env.CLIENT_URL || 'http://localhost:5173')
+    .split(',')
+    .map((s) => s.trim().replace(/\/$/, ''))
+    .filter(Boolean);
+
+  app.use(helmet());
+  app.use(
+    cors({
+      origin(origin, cb) {
+        if (!origin || allowed.includes(origin)) return cb(null, true);
+        cb(new Error(`Origin ${origin} is not allowed by CORS`));
+      },
+    })
+  );
+  app.use(express.json({ limit: '1mb' }));
+  if (process.env.NODE_ENV !== 'test') app.use(morgan(process.env.NODE_ENV === 'production' ? 'tiny' : 'dev'));
+
+  app.get('/api/health', (_req, res) => res.json({ status: 'ok', time: new Date().toISOString() }));
+
+  app.use('/api/auth', authRoutes);
+  app.use('/api/clients', clientRoutes);
+  app.use('/api/consignees', consigneeRoutes);
+  app.use('/api/vessels', vesselRoutes);
+  app.use('/api/dashboard', dashboardRoutes);
+
+  app.use(notFound);
+  app.use(errorHandler);
+  return app;
+}

@@ -127,7 +127,7 @@ export const takeOut = asyncHandler(async (req, res) => {
   res.json({ message: `${modifiedCount} container(s) taken out of the depot for booking ${booking.bookingNo}` });
 });
 
-/** POST /api/depot-out/:bookingId/back (Admin)  { containers: [id] } — puts containers back as Available. */
+/** POST /api/depot-out/:bookingId/back  { containers: [id] } — puts containers back as Available. */
 export const putBack = asyncHandler(async (req, res) => {
   const booking = await findBooking(req.params.bookingId);
   const chosen = ids(req.body.containers, 'put back');

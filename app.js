@@ -8,6 +8,8 @@ import clientRoutes from './routes/clientRoutes.js';
 import consigneeRoutes from './routes/consigneeRoutes.js';
 import vesselRoutes from './routes/vesselRoutes.js';
 import salesPricingRoutes from './routes/salesPricingRoutes.js';
+import portRoutes from './routes/portRoutes.js';
+import agentRoutes from './routes/agentRoutes.js';
 import dashboardRoutes from './routes/dashboardRoutes.js';
 import { notFound, errorHandler } from './middleware/errorHandler.js';
 
@@ -41,6 +43,8 @@ export function createApp() {
   app.use('/api/consignees', consigneeRoutes);
   app.use('/api/vessels', vesselRoutes);
   app.use('/api/sales-pricing', salesPricingRoutes);
+  app.use('/api/ports', portRoutes);
+  app.use('/api/agents', agentRoutes);
   app.use('/api/dashboard', dashboardRoutes);
 
   app.use(notFound);

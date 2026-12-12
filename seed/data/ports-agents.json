@@ -1,0 +1,2429 @@
+{
+ "source": "TransVision Booking Shipment lists, read 12-12-2026",
+ "ports": [
+  {
+   "code": "YEADE",
+   "name": "ADEN",
+   "type": "Sea Port",
+   "country": "Yemen"
+  },
+  {
+   "code": "AEAJM",
+   "name": "AJMAN",
+   "type": "Sea Port",
+   "country": "United Arab Emirates"
+  },
+  {
+   "code": "BEANR",
+   "name": "ANTWERP",
+   "type": "Sea Port",
+   "country": "Belgium"
+  },
+  {
+   "code": "IRASA",
+   "name": "ASALOYEH",
+   "type": "Sea Port",
+   "country": "Iran"
+  },
+  {
+   "code": "BHBAH",
+   "name": "BAHRAIN",
+   "type": "Sea Port",
+   "country": "Bahrain"
+  },
+  {
+   "code": "IRBND",
+   "name": "BANDAR ABBAS IRAN",
+   "type": "Sea Port",
+   "country": "Iran"
+  },
+  {
+   "code": "IRBIK",
+   "name": "BANDAR IMAM KHOMEINI",
+   "type": "Sea Port",
+   "country": "Iran"
+  },
+  {
+   "code": "THBKK",
+   "name": "BANGKOK PORT",
+   "type": "Sea Port",
+   "country": "Thailand"
+  },
+  {
+   "code": "LBBEY",
+   "name": "BEIRUT",
+   "type": "Sea Port",
+   "country": "Lebanon"
+  },
+  {
+   "code": "IDBLW",
+   "name": "BELAWAN INTERNATIONAL TERMINAL",
+   "type": "Sea Port",
+   "country": "Indonesia"
+  },
+  {
+   "code": "MYBTU",
+   "name": "BINTULU",
+   "type": "Sea Port",
+   "country": "Malaysia"
+  },
+  {
+   "code": "INBOM",
+   "name": "BOMBAY PORT",
+   "type": "Sea Port",
+   "country": "India"
+  },
+  {
+   "code": "DEBRV",
+   "name": "BREMERHAVEN",
+   "type": "Sea Port",
+   "country": "Germany"
+  },
+  {
+   "code": "IRBUZ",
+   "name": "BUSHEHR",
+   "type": "Sea Port",
+   "country": "Iran"
+  },
+  {
+   "code": "VNCLI1",
+   "name": "CAT LAI PORT",
+   "type": "Sea Port",
+   "country": "Vietnam"
+  },
+  {
+   "code": "IRZBR",
+   "name": "CHAH-BAHAR",
+   "type": "Sea Port",
+   "country": "Iran"
+  },
+  {
+   "code": "INMAA",
+   "name": "CHENNAI",
+   "type": "Sea Port",
+   "country": "India"
+  },
+  {
+   "code": "BDCGP",
+   "name": "CHITTAGONG BANGLADESH",
+   "type": "Sea Port",
+   "country": "Bangladesh"
+  },
+  {
+   "code": "INCOK",
+   "name": "COCHIN",
+   "type": "Sea Port",
+   "country": "India"
+  },
+  {
+   "code": "LKCMB",
+   "name": "COLOMBO SRILANKA",
+   "type": "Sea Port",
+   "country": "Sri Lanka"
+  },
+  {
+   "code": "VNDAD",
+   "name": "DA NANG",
+   "type": "Sea Port",
+   "country": "Vietnam"
+  },
+  {
+   "code": "EGDAM",
+   "name": "DAMIETTA PORT",
+   "type": "Sea Port",
+   "country": "Egypt"
+  },
+  {
+   "code": "SADMN",
+   "name": "DAMMAM",
+   "type": "Sea Port",
+   "country": "Saudi Arabia"
+  },
+  {
+   "code": "TZDAR",
+   "name": "DAR ES SALAAM",
+   "type": "Sea Port",
+   "country": "Tanzania"
+  },
+  {
+   "code": "DJJIB",
+   "name": "DJIBOUTI PORT",
+   "type": "Sea Port",
+   "country": "Djibouti"
+  },
+  {
+   "code": "QADOH",
+   "name": "DOHA",
+   "type": "Sea Port",
+   "country": "Qatar"
+  },
+  {
+   "code": "TJDYU",
+   "name": "DUSHANBE",
+   "type": "Sea Port",
+   "country": "Tajikistan"
+  },
+  {
+   "code": "TYDYU",
+   "name": "DUSHANBE",
+   "type": "Sea Port",
+   "country": ""
+  },
+  {
+   "code": "GBFXT",
+   "name": "FELIXSTOWE",
+   "type": "Sea Port",
+   "country": "United Kingdom"
+  },
+  {
+   "code": "PLGDY",
+   "name": "GDYNIA",
+   "type": "Sea Port",
+   "country": "Poland"
+  },
+  {
+   "code": "ITGOA",
+   "name": "GENOVA,ITALY",
+   "type": "Sea Port",
+   "country": "Italy"
+  },
+  {
+   "code": "VNHPH",
+   "name": "HAI PHONG",
+   "type": "Sea Port",
+   "country": "Vietnam"
+  },
+  {
+   "code": "INHAL",
+   "name": "HALDIA",
+   "type": "Sea Port",
+   "country": "India"
+  },
+  {
+   "code": "QAHMD",
+   "name": "HAMAD",
+   "type": "Sea Port",
+   "country": "Qatar"
+  },
+  {
+   "code": "DEHAM",
+   "name": "HAMBURG",
+   "type": "Sea Port",
+   "country": "Germany"
+  },
+  {
+   "code": "INHZA",
+   "name": "HAZIRA PORT",
+   "type": "Sea Port",
+   "country": "India"
+  },
+  {
+   "code": "VNSGN",
+   "name": "HO CHI MINH CITY",
+   "type": "Sea Port",
+   "country": "Vietnam"
+  },
+  {
+   "code": "YEHOD",
+   "name": "HODEIDAH",
+   "type": "Sea Port",
+   "country": "Yemen"
+  },
+  {
+   "code": "HKHKG",
+   "name": "HONG KONG",
+   "type": "Sea Port",
+   "country": "Hong Kong"
+  },
+  {
+   "code": "INDUR6",
+   "name": "ICD DURGAPUR",
+   "type": "Sea Port",
+   "country": "India"
+  },
+  {
+   "code": "KRINC",
+   "name": "INCHEON",
+   "type": "Sea Port",
+   "country": "South Korea"
+  },
+  {
+   "code": "TRIST",
+   "name": "ISTANBUL",
+   "type": "Sea Port",
+   "country": "Turkey"
+  },
+  {
+   "code": "IDJKT",
+   "name": "JAKARTA INTERNATIONAL TERMINAL",
+   "type": "Sea Port",
+   "country": "Indonesia"
+  },
+  {
+   "code": "AEJEA",
+   "name": "JEBELALI DUBAI",
+   "type": "Sea Port",
+   "country": "United Arab Emirates"
+  },
+  {
+   "code": "SAJED",
+   "name": "JEDDAH",
+   "type": "Sea Port",
+   "country": "Saudi Arabia"
+  },
+  {
+   "code": "INIXY",
+   "name": "KANDLA",
+   "type": "Sea Port",
+   "country": "India"
+  },
+  {
+   "code": "TWKHH",
+   "name": "KAOHSIUNG",
+   "type": "Sea Port",
+   "country": "Taiwan"
+  },
+  {
+   "code": "PKKHI",
+   "name": "KARACHI",
+   "type": "Sea Port",
+   "country": "Pakistan"
+  },
+  {
+   "code": "INKTP",
+   "name": "KATTUPALLI PORT",
+   "type": "Sea Port",
+   "country": "India"
+  },
+  {
+   "code": "TWKEE",
+   "name": "KEELUNG",
+   "type": "Sea Port",
+   "country": "Taiwan"
+  },
+  {
+   "code": "AEKLF",
+   "name": "KHORFAKKAN",
+   "type": "Sea Port",
+   "country": "United Arab Emirates"
+  },
+  {
+   "code": "IRKHO",
+   "name": "KHORRAMSHAHR",
+   "type": "Sea Port",
+   "country": "Iran"
+  },
+  {
+   "code": "INCCU",
+   "name": "KOLKATA",
+   "type": "Sea Port",
+   "country": "India"
+  },
+  {
+   "code": "MYBKI",
+   "name": "KOTA KINABALU,SABAH",
+   "type": "Sea Port",
+   "country": "Malaysia"
+  },
+  {
+   "code": "INKRI",
+   "name": "KRISHNAPATNAM PORT",
+   "type": "Sea Port",
+   "country": "India"
+  },
+  {
+   "code": "THLCH",
+   "name": "LAEM CHABANG",
+   "type": "Sea Port",
+   "country": "Thailand"
+  },
+  {
+   "code": "FRLEH",
+   "name": "LE HAVRE",
+   "type": "Sea Port",
+   "country": "France"
+  },
+  {
+   "code": "GBLGP",
+   "name": "LONDON GATEWAY",
+   "type": "Sea Port",
+   "country": "United Kingdom"
+  },
+  {
+   "code": "FRLYS",
+   "name": "LYON",
+   "type": "Sea Port",
+   "country": "France"
+  },
+  {
+   "code": "IDMAK",
+   "name": "MAKASSAR",
+   "type": "Sea Port",
+   "country": "Indonesia"
+  },
+  {
+   "code": "MVMLE",
+   "name": "MALE",
+   "type": "Sea Port",
+   "country": "Maldives"
+  },
+  {
+   "code": "INNML",
+   "name": "MANGALORE",
+   "type": "Sea Port",
+   "country": "India"
+  },
+  {
+   "code": "PHMNL",
+   "name": "MANILA",
+   "type": "Sea Port",
+   "country": "Philippines"
+  },
+  {
+   "code": "FRMRS",
+   "name": "MARSEILLE",
+   "type": "Sea Port",
+   "country": "France"
+  },
+  {
+   "code": "KEMBA",
+   "name": "MOMBASA",
+   "type": "Sea Port",
+   "country": "Kenya"
+  },
+  {
+   "code": "INMUN",
+   "name": "MUNDRA",
+   "type": "Sea Port",
+   "country": "India"
+  },
+  {
+   "code": "INNSA",
+   "name": "NHAVA SHEVA",
+   "type": "Sea Port",
+   "country": "India"
+  },
+  {
+   "code": "CNNGB",
+   "name": "NINGBO",
+   "type": "Sea Port",
+   "country": "China"
+  },
+  {
+   "code": "IDPLM",
+   "name": "PALEMBANG, SUMATRA",
+   "type": "Sea Port",
+   "country": "Indonesia"
+  },
+  {
+   "code": "IDPNJ",
+   "name": "PANJANG",
+   "type": "Sea Port",
+   "country": "Indonesia"
+  },
+  {
+   "code": "MYPGU",
+   "name": "PASIR GUDANG",
+   "type": "Sea Port",
+   "country": "Malaysia"
+  },
+  {
+   "code": "MYPEN",
+   "name": "PENANG MALAYSIA",
+   "type": "Sea Port",
+   "country": "Malaysia"
+  },
+  {
+   "code": "KHPNH",
+   "name": "PHNOM PENH",
+   "type": "Sea Port",
+   "country": "Cambodia"
+  },
+  {
+   "code": "INPAV",
+   "name": "PIPAVAV TERMINAL",
+   "type": "Sea Port",
+   "country": "India"
+  },
+  {
+   "code": "IDPNK",
+   "name": "PONTIANAK",
+   "type": "Sea Port",
+   "country": "Indonesia"
+  },
+  {
+   "code": "MYPKW",
+   "name": "PORT KELANG WEST",
+   "type": "Sea Port",
+   "country": "Malaysia"
+  },
+  {
+   "code": "KRPUS",
+   "name": "PORT OF BUSAN",
+   "type": "Sea Port",
+   "country": "South Korea"
+  },
+  {
+   "code": "JPUKB",
+   "name": "PORT OF KOBE",
+   "type": "Sea Port",
+   "country": "Japan"
+  },
+  {
+   "code": "TRMER",
+   "name": "PORT OF MERSIN",
+   "type": "Sea Port",
+   "country": "Turkey"
+  },
+  {
+   "code": "CNSHA",
+   "name": "PORT OF SHANGHAI",
+   "type": "Sea Port",
+   "country": "China"
+  },
+  {
+   "code": "PKBQM",
+   "name": "PORT QASIM",
+   "type": "Sea Port",
+   "country": "Pakistan"
+  },
+  {
+   "code": "SDPZU",
+   "name": "PORT SUDAN",
+   "type": "Sea Port",
+   "country": "Sudan"
+  },
+  {
+   "code": "MYPKG",
+   "name": "PORTKLANG MALAYSIA",
+   "type": "Sea Port",
+   "country": "Malaysia"
+  },
+  {
+   "code": "CNTAO",
+   "name": "QINGDAO",
+   "type": "Sea Port",
+   "country": "China"
+  },
+  {
+   "code": "CNQZH",
+   "name": "QINZHOU",
+   "type": "Sea Port",
+   "country": "China"
+  },
+  {
+   "code": "NLRTM",
+   "name": "ROTTERDAM",
+   "type": "Sea Port",
+   "country": "Netherlands"
+  },
+  {
+   "code": "IDSRG",
+   "name": "SEMARANG",
+   "type": "Sea Port",
+   "country": "Indonesia"
+  },
+  {
+   "code": "MYKCH",
+   "name": "SENARI PORT KUCHING",
+   "type": "Sea Port",
+   "country": "Malaysia"
+  },
+  {
+   "code": "AESHJ",
+   "name": "SHARJAH PORT",
+   "type": "Sea Port",
+   "country": "United Arab Emirates"
+  },
+  {
+   "code": "CNSTN",
+   "name": "SHATIAN",
+   "type": "Sea Port",
+   "country": "China"
+  },
+  {
+   "code": "CNSHK",
+   "name": "SHEKOU",
+   "type": "Sea Port",
+   "country": "China"
+  },
+  {
+   "code": "CNSZX",
+   "name": "SHENZHEN",
+   "type": "Sea Port",
+   "country": "China"
+  },
+  {
+   "code": "KWSAA",
+   "name": "SHUAIBA",
+   "type": "Sea Port",
+   "country": "Kuwait"
+  },
+  {
+   "code": "KWSWK",
+   "name": "SHUWAIKH",
+   "type": "Sea Port",
+   "country": "Kuwait"
+  },
+  {
+   "code": "MYSBW",
+   "name": "SIBU PORT",
+   "type": "Sea Port",
+   "country": "Malaysia"
+  },
+  {
+   "code": "KHKOS",
+   "name": "SIHANOUKVILLE",
+   "type": "Sea Port",
+   "country": "Cambodia"
+  },
+  {
+   "code": "SGSIN",
+   "name": "SINGAPORE",
+   "type": "Sea Port",
+   "country": "Singapore"
+  },
+  {
+   "code": "OMSOH",
+   "name": "SOHAR",
+   "type": "Sea Port",
+   "country": "Oman"
+  },
+  {
+   "code": "EYSOK",
+   "name": "SOKHNA PORT",
+   "type": "Sea Port",
+   "country": ""
+  },
+  {
+   "code": "IDSUB",
+   "name": "SURABAYA",
+   "type": "Sea Port",
+   "country": "Indonesia"
+  },
+  {
+   "code": "TWTXG",
+   "name": "TAICHUNG",
+   "type": "Sea Port",
+   "country": "Taiwan"
+  },
+  {
+   "code": "MYTPP",
+   "name": "TANJONG PELEPAS",
+   "type": "Sea Port",
+   "country": "Malaysia"
+  },
+  {
+   "code": "IDTPP",
+   "name": "TANJUNG PRIOK PORT",
+   "type": "Sea Port",
+   "country": "Indonesia"
+  },
+  {
+   "code": "CNTSN",
+   "name": "TIANJIN CHINA",
+   "type": "Sea Port",
+   "country": "China"
+  },
+  {
+   "code": "FRTJE",
+   "name": "TROUVILLE-SUR-MER",
+   "type": "Sea Port",
+   "country": "France"
+  },
+  {
+   "code": "INTUT",
+   "name": "TUTICORIN",
+   "type": "Sea Port",
+   "country": "India"
+  },
+  {
+   "code": "IQUQR",
+   "name": "UMM-QASR",
+   "type": "Sea Port",
+   "country": "Iraq"
+  },
+  {
+   "code": "INVTZ",
+   "name": "VISHAKAPATNAM",
+   "type": "Sea Port",
+   "country": "India"
+  },
+  {
+   "code": "PLWAW",
+   "name": "WARSZAWA",
+   "type": "Sea Port",
+   "country": "Poland"
+  },
+  {
+   "code": "CNXMN",
+   "name": "XIAMEN",
+   "type": "Sea Port",
+   "country": "China"
+  },
+  {
+   "code": "CNXIN",
+   "name": "XINGANG",
+   "type": "Sea Port",
+   "country": "China"
+  },
+  {
+   "code": "MMRGN",
+   "name": "YANGOON",
+   "type": "Sea Port",
+   "country": "Myanmar"
+  },
+  {
+   "code": "CNYTN",
+   "name": "YANTIAN",
+   "type": "Sea Port",
+   "country": "China"
+  },
+  {
+   "code": "INAMG",
+   "name": "AMINGAON",
+   "type": "ICD",
+   "country": "India"
+  },
+  {
+   "code": "INBGK6",
+   "name": "BHAGAT KI KOTHI - JODHPUR ICD",
+   "type": "ICD",
+   "country": "India"
+  },
+  {
+   "code": "ASG",
+   "name": "CIS ASHGABAD",
+   "type": "ICD",
+   "country": ""
+  },
+  {
+   "code": "BDMON",
+   "name": "CIS MONGLA",
+   "type": "ICD",
+   "country": "Bangladesh"
+  },
+  {
+   "code": "BDDAC",
+   "name": "DHAKA",
+   "type": "ICD",
+   "country": "Bangladesh"
+  },
+  {
+   "code": "INAHD",
+   "name": "ICD AHMEDABAD",
+   "type": "ICD",
+   "country": "India"
+  },
+  {
+   "code": "KZALM",
+   "name": "ICD ALMATY",
+   "type": "ICD",
+   "country": "Kazakhstan"
+  },
+  {
+   "code": "INAKL",
+   "name": "ICD ANKLESHWAR",
+   "type": "ICD",
+   "country": "India"
+  },
+  {
+   "code": "INBLR",
+   "name": "ICD BANGALORE",
+   "type": "ICD",
+   "country": "India"
+  },
+  {
+   "code": "INRUG6",
+   "name": "ICD BARHI",
+   "type": "ICD",
+   "country": "India"
+  },
+  {
+   "code": "INBRC",
+   "name": "ICD BARODA",
+   "type": "ICD",
+   "country": "India"
+  },
+  {
+   "code": "NPBRG",
+   "name": "ICD BIRGUNJ",
+   "type": "ICD",
+   "country": "Nepal"
+  },
+  {
+   "code": "INBOK6",
+   "name": "ICD BORKHED",
+   "type": "ICD",
+   "country": "India"
+  },
+  {
+   "code": "INCPR6",
+   "name": "ICD CHAWAPAYAL",
+   "type": "ICD",
+   "country": "India"
+  },
+  {
+   "code": "INCCH",
+   "name": "ICD CHINCHWAD",
+   "type": "ICD",
+   "country": "India"
+  },
+  {
+   "code": "INDER",
+   "name": "ICD DADRI",
+   "type": "ICD",
+   "country": "India"
+  },
+  {
+   "code": "INDHA",
+   "name": "ICD DHANNAD",
+   "type": "ICD",
+   "country": "India"
+  },
+  {
+   "code": "ICD DUBAI",
+   "name": "ICD DUBAI",
+   "type": "ICD",
+   "country": ""
+  },
+  {
+   "code": "INDUR6",
+   "name": "ICD DURGAPUR",
+   "type": "ICD",
+   "country": "India"
+  },
+  {
+   "code": "INFBD",
+   "name": "ICD FARIDABAD",
+   "type": "ICD",
+   "country": "India"
+  },
+  {
+   "code": "INGDL",
+   "name": "ICD GARHI HARSARU",
+   "type": "ICD",
+   "country": "India"
+  },
+  {
+   "code": "INHYD",
+   "name": "ICD HYDERABAD",
+   "type": "ICD",
+   "country": "India"
+  },
+  {
+   "code": "INJAI",
+   "name": "ICD JAIPUR",
+   "type": "ICD",
+   "country": "India"
+  },
+  {
+   "code": "INJJK6",
+   "name": "ICD JAJPUR",
+   "type": "ICD",
+   "country": "India"
+  },
+  {
+   "code": "INDWN",
+   "name": "ICD JHATTIPUR",
+   "type": "ICD",
+   "country": "India"
+  },
+  {
+   "code": "INSKD",
+   "name": "ICD KALINGANAGAR",
+   "type": "ICD",
+   "country": "India"
+  },
+  {
+   "code": "INKKU",
+   "name": "ICD KANAKPURA",
+   "type": "ICD",
+   "country": "India"
+  },
+  {
+   "code": "INKNU",
+   "name": "ICD KANPUR",
+   "type": "ICD",
+   "country": "India"
+  },
+  {
+   "code": "INCML",
+   "name": "ICD KHATUWAS",
+   "type": "ICD",
+   "country": "India"
+  },
+  {
+   "code": "ICD KHOD",
+   "name": "ICD KHODIYAR",
+   "type": "ICD",
+   "country": ""
+  },
+  {
+   "code": "INQRP6",
+   "name": "ICD KILARAIPUR",
+   "type": "ICD",
+   "country": "India"
+  },
+  {
+   "code": "INLNI",
+   "name": "ICD LONI",
+   "type": "ICD",
+   "country": "India"
+  },
+  {
+   "code": "INLUD",
+   "name": "ICD LUDHIANA",
+   "type": "ICD",
+   "country": "India"
+  },
+  {
+   "code": "INMPR",
+   "name": "ICD MALANPUR",
+   "type": "ICD",
+   "country": "India"
+  },
+  {
+   "code": "INMWA",
+   "name": "ICD MALIWADA",
+   "type": "ICD",
+   "country": "India"
+  },
+  {
+   "code": "INKPK",
+   "name": "ICD MIHAN",
+   "type": "ICD",
+   "country": "India"
+  },
+  {
+   "code": "INMRD",
+   "name": "ICD MORADABAD",
+   "type": "ICD",
+   "country": "India"
+  },
+  {
+   "code": "INWDH6",
+   "name": "ICD MORBI",
+   "type": "ICD",
+   "country": "India"
+  },
+  {
+   "code": "INMUL",
+   "name": "ICD MULUND",
+   "type": "ICD",
+   "country": "India"
+  },
+  {
+   "code": "INNGP",
+   "name": "ICD NAGPUR",
+   "type": "ICD",
+   "country": "India"
+  },
+  {
+   "code": "INPNI",
+   "name": "ICD PANIPAT",
+   "type": "ICD",
+   "country": "India"
+  },
+  {
+   "code": "INPNK",
+   "name": "ICD PANKHI",
+   "type": "ICD",
+   "country": "India"
+  },
+  {
+   "code": "INPTL",
+   "name": "ICD PATLI",
+   "type": "ICD",
+   "country": "India"
+  },
+  {
+   "code": "INPGP",
+   "name": "ICD PATPARGANJ",
+   "type": "ICD",
+   "country": "India"
+  },
+  {
+   "code": "ININD",
+   "name": "ICD PITHAMPUR",
+   "type": "ICD",
+   "country": "India"
+  },
+  {
+   "code": "INBFR6",
+   "name": "ICD PIYALA/BALLABHGARH",
+   "type": "ICD",
+   "country": "India"
+  },
+  {
+   "code": "INJUX6",
+   "name": "ICD RAJSICO BASNI JODHPUR",
+   "type": "ICD",
+   "country": "India"
+  },
+  {
+   "code": "INRTM",
+   "name": "ICD RATLAM",
+   "type": "ICD",
+   "country": "India"
+  },
+  {
+   "code": "INREA6",
+   "name": "ICD REWARI",
+   "type": "ICD",
+   "country": "India"
+  },
+  {
+   "code": "INJKA",
+   "name": "ICD SACHANA",
+   "type": "ICD",
+   "country": "India"
+  },
+  {
+   "code": "INSGF6",
+   "name": "ICD SAHNEWAL",
+   "type": "ICD",
+   "country": "India"
+  },
+  {
+   "code": "INSAU",
+   "name": "ICD SANAND",
+   "type": "ICD",
+   "country": "India"
+  },
+  {
+   "code": "INBDM",
+   "name": "ICD SONEPAT",
+   "type": "ICD",
+   "country": "India"
+  },
+  {
+   "code": "INBNG",
+   "name": "ICD TARAPUR",
+   "type": "ICD",
+   "country": "India"
+  },
+  {
+   "code": "INTMX6",
+   "name": "ICD THIMMAPUR",
+   "type": "ICD",
+   "country": "India"
+  },
+  {
+   "code": "ININD6",
+   "name": "ICD TIHI",
+   "type": "ICD",
+   "country": "India"
+  },
+  {
+   "code": "INTKD",
+   "name": "ICD TUGHLAKABAD",
+   "type": "ICD",
+   "country": "India"
+  },
+  {
+   "code": "INSAJ",
+   "name": "ICD TUMB",
+   "type": "ICD",
+   "country": "India"
+  },
+  {
+   "code": "INVAL",
+   "name": "ICD VALVADA",
+   "type": "ICD",
+   "country": "India"
+  },
+  {
+   "code": "INWAL",
+   "name": "ICD WALUJ",
+   "type": "ICD",
+   "country": "India"
+  },
+  {
+   "code": "INMDU",
+   "name": "MADURAI KERN ICD",
+   "type": "ICD",
+   "country": "India"
+  },
+  {
+   "code": "INPWL6",
+   "name": "PALWAL ICD",
+   "type": "ICD",
+   "country": "India"
+  },
+  {
+   "code": "UZTAS",
+   "name": "TASHKENT",
+   "type": "ICD",
+   "country": "Uzbekistan"
+  }
+ ],
+ "agents": [
+  {
+   "agentCode": "AEJEA4",
+   "agentName": "DUBAI(AEJEA4)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "AEAJM"
+    },
+    {
+     "type": "Sea Port",
+     "code": "IRZBR"
+    },
+    {
+     "type": "Sea Port",
+     "code": "TRIST"
+    },
+    {
+     "type": "Sea Port",
+     "code": "AEJEA"
+    },
+    {
+     "type": "Sea Port",
+     "code": "AEKLF"
+    },
+    {
+     "type": "Sea Port",
+     "code": "AESHJ"
+    },
+    {
+     "type": "Sea Port",
+     "code": "KHKOS"
+    },
+    {
+     "type": "ICD",
+     "code": "ICD DUBAI"
+    }
+   ]
+  },
+  {
+   "agentCode": "AEJEA5",
+   "agentName": "DUBAI - OASIS AGENT(AEJEA5)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "AEJEA"
+    }
+   ]
+  },
+  {
+   "agentCode": "AEJEA6",
+   "agentName": "DUBAI (COC)(AEJEA6)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "AEAJM"
+    },
+    {
+     "type": "Sea Port",
+     "code": "IRZBR"
+    },
+    {
+     "type": "Sea Port",
+     "code": "TRIST"
+    },
+    {
+     "type": "Sea Port",
+     "code": "AEJEA"
+    },
+    {
+     "type": "Sea Port",
+     "code": "AESHJ"
+    },
+    {
+     "type": "Sea Port",
+     "code": "KHKOS"
+    }
+   ]
+  },
+  {
+   "agentCode": "BDCGP",
+   "agentName": "CHITTAGONG - TSV AGENT(BDCGP)",
+   "ports": [
+    {
+     "type": "ICD",
+     "code": "BDMON"
+    },
+    {
+     "type": "ICD",
+     "code": "BDDAC"
+    }
+   ]
+  },
+  {
+   "agentCode": "BDCGP1",
+   "agentName": "CHITTAGONG - DUMMY(BDCGP1)",
+   "ports": [
+    {
+     "type": "ICD",
+     "code": "BDDAC"
+    }
+   ]
+  },
+  {
+   "agentCode": "BDCGP2",
+   "agentName": "CHITTAGONG(BDCGP2)",
+   "ports": [
+    {
+     "type": "ICD",
+     "code": "BDDAC"
+    }
+   ]
+  },
+  {
+   "agentCode": "BDCGP3",
+   "agentName": "CHITTAGONG - TSV AGENT(TITAN)(BDCGP3)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "BDCGP"
+    },
+    {
+     "type": "ICD",
+     "code": "BDMON"
+    },
+    {
+     "type": "ICD",
+     "code": "BDDAC"
+    }
+   ]
+  },
+  {
+   "agentCode": "CNNGB",
+   "agentName": "NINGBO - TSV AGENT(CNNGB)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "CNNGB"
+    },
+    {
+     "type": "Sea Port",
+     "code": "KRPUS"
+    },
+    {
+     "type": "Sea Port",
+     "code": "CNTAO"
+    }
+   ]
+  },
+  {
+   "agentCode": "CNQZH",
+   "agentName": "QINZHOU - TSV AGENT (UCS)(CNQZH)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "CNQZH"
+    }
+   ]
+  },
+  {
+   "agentCode": "CNSHA",
+   "agentName": "SHANGHAI - TSV AGENT(CNSHA)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "CNSHA"
+    },
+    {
+     "type": "Sea Port",
+     "code": "CNXIN"
+    }
+   ]
+  },
+  {
+   "agentCode": "CNSZX",
+   "agentName": "SHENZHEN - TSV AGENT(SPRING)(CNSZX)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "CNSHK"
+    },
+    {
+     "type": "Sea Port",
+     "code": "CNSZX"
+    },
+    {
+     "type": "Sea Port",
+     "code": "CNYTN"
+    }
+   ]
+  },
+  {
+   "agentCode": "CNSZX3",
+   "agentName": "OLA - TSV AGENT(CNSZX3)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "CNSHA"
+    }
+   ]
+  },
+  {
+   "agentCode": "CNTAO",
+   "agentName": "QINGDAO - TSV AGENT(CNTAO)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "CNTAO"
+    }
+   ]
+  },
+  {
+   "agentCode": "CNTAO3",
+   "agentName": "QINGDAO - TSV AGENT(SEA)(CNTAO3)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "CNNGB"
+    },
+    {
+     "type": "Sea Port",
+     "code": "CNTAO"
+    },
+    {
+     "type": "ICD",
+     "code": "NPBRG"
+    }
+   ]
+  },
+  {
+   "agentCode": "CNTSN",
+   "agentName": "TIANJIN - TSV AGENT(CNTSN)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "CNSTN"
+    },
+    {
+     "type": "Sea Port",
+     "code": "CNTSN"
+    }
+   ]
+  },
+  {
+   "agentCode": "CNXMN2",
+   "agentName": "XIAMEN - TSV AGENT(SULU)(CNXMN2)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "CNXMN"
+    }
+   ]
+  },
+  {
+   "agentCode": "DEHAM",
+   "agentName": "HAMBURG-TSV AGENT(DEHAM)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "BEANR"
+    },
+    {
+     "type": "Sea Port",
+     "code": "DEHAM"
+    },
+    {
+     "type": "Sea Port",
+     "code": "NLRTM"
+    }
+   ]
+  },
+  {
+   "agentCode": "DJJIB",
+   "agentName": "DJIBOUTI - TSV AGENT(DJJIB)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "DJJIB"
+    }
+   ]
+  },
+  {
+   "agentCode": "EYSOK",
+   "agentName": "SOKHNA - TSV AGENT(EYSOK)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "EYSOK"
+    }
+   ]
+  },
+  {
+   "agentCode": "FRMRS",
+   "agentName": "FRANCE(FRMRS)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "DEHAM"
+    },
+    {
+     "type": "Sea Port",
+     "code": "FRLEH"
+    },
+    {
+     "type": "Sea Port",
+     "code": "FRLYS"
+    },
+    {
+     "type": "Sea Port",
+     "code": "FRMRS"
+    },
+    {
+     "type": "Sea Port",
+     "code": "FRTJE"
+    }
+   ]
+  },
+  {
+   "agentCode": "GBFXT",
+   "agentName": "EUROPE AND UK AGENT(GBFXT)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "BEANR"
+    },
+    {
+     "type": "Sea Port",
+     "code": "GBFXT"
+    },
+    {
+     "type": "Sea Port",
+     "code": "PLGDY"
+    },
+    {
+     "type": "Sea Port",
+     "code": "DEHAM"
+    },
+    {
+     "type": "Sea Port",
+     "code": "GBLGP"
+    },
+    {
+     "type": "Sea Port",
+     "code": "NLRTM"
+    }
+   ]
+  },
+  {
+   "agentCode": "HKHKG2",
+   "agentName": "HONG KONG(HKHKG2)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "HKHKG"
+    }
+   ]
+  },
+  {
+   "agentCode": "IDBLW2",
+   "agentName": "BELAWAN - TRANSVISION(IDBLW2)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "IDBLW"
+    }
+   ]
+  },
+  {
+   "agentCode": "IDJKT6",
+   "agentName": "JAKARTA(IDJKT6)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "IDBLW"
+    },
+    {
+     "type": "Sea Port",
+     "code": "IDJKT"
+    },
+    {
+     "type": "Sea Port",
+     "code": "IDMAK"
+    },
+    {
+     "type": "Sea Port",
+     "code": "IDPLM"
+    },
+    {
+     "type": "Sea Port",
+     "code": "IDPNJ"
+    },
+    {
+     "type": "Sea Port",
+     "code": "IDPNK"
+    },
+    {
+     "type": "Sea Port",
+     "code": "IDSRG"
+    },
+    {
+     "type": "Sea Port",
+     "code": "IDSUB"
+    }
+   ]
+  },
+  {
+   "agentCode": "IDSUB5",
+   "agentName": "INDONESIA(IDSUB5)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "IDBLW"
+    },
+    {
+     "type": "Sea Port",
+     "code": "IDJKT"
+    },
+    {
+     "type": "Sea Port",
+     "code": "IDMAK"
+    },
+    {
+     "type": "Sea Port",
+     "code": "IDPLM"
+    },
+    {
+     "type": "Sea Port",
+     "code": "IDPNJ"
+    },
+    {
+     "type": "Sea Port",
+     "code": "IDPNK"
+    },
+    {
+     "type": "Sea Port",
+     "code": "IDSRG"
+    },
+    {
+     "type": "Sea Port",
+     "code": "IDSUB"
+    }
+   ]
+  },
+  {
+   "agentCode": "INBLR",
+   "agentName": "BANGALORE(INBLR)",
+   "ports": [
+    {
+     "type": "ICD",
+     "code": "INBLR"
+    }
+   ]
+  },
+  {
+   "agentCode": "INCCU",
+   "agentName": "KOLKATA(NSA)(INCCU)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "INHAL"
+    },
+    {
+     "type": "Sea Port",
+     "code": "INDUR6"
+    },
+    {
+     "type": "Sea Port",
+     "code": "INCCU"
+    },
+    {
+     "type": "ICD",
+     "code": "INAMG"
+    },
+    {
+     "type": "ICD",
+     "code": "NPBRG"
+    },
+    {
+     "type": "ICD",
+     "code": "INDUR6"
+    }
+   ]
+  },
+  {
+   "agentCode": "INCOK",
+   "agentName": "COCHIN(NSA)(INCOK)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "INCOK"
+    }
+   ]
+  },
+  {
+   "agentCode": "INDEL",
+   "agentName": "DELHI(NSA)(INDEL)",
+   "ports": [
+    {
+     "type": "ICD",
+     "code": "INBGK6"
+    },
+    {
+     "type": "ICD",
+     "code": "INAKL"
+    },
+    {
+     "type": "ICD",
+     "code": "INRUG6"
+    },
+    {
+     "type": "ICD",
+     "code": "INCPR6"
+    },
+    {
+     "type": "ICD",
+     "code": "INDER"
+    },
+    {
+     "type": "ICD",
+     "code": "INDHA"
+    },
+    {
+     "type": "ICD",
+     "code": "INFBD"
+    },
+    {
+     "type": "ICD",
+     "code": "INGDL"
+    },
+    {
+     "type": "ICD",
+     "code": "INJAI"
+    },
+    {
+     "type": "ICD",
+     "code": "INDWN"
+    },
+    {
+     "type": "ICD",
+     "code": "INKKU"
+    },
+    {
+     "type": "ICD",
+     "code": "INKNU"
+    },
+    {
+     "type": "ICD",
+     "code": "INCML"
+    },
+    {
+     "type": "ICD",
+     "code": "INQRP6"
+    },
+    {
+     "type": "ICD",
+     "code": "INLNI"
+    },
+    {
+     "type": "ICD",
+     "code": "INLUD"
+    },
+    {
+     "type": "ICD",
+     "code": "INMPR"
+    },
+    {
+     "type": "ICD",
+     "code": "INMRD"
+    },
+    {
+     "type": "ICD",
+     "code": "INPNI"
+    },
+    {
+     "type": "ICD",
+     "code": "INPNK"
+    },
+    {
+     "type": "ICD",
+     "code": "INPTL"
+    },
+    {
+     "type": "ICD",
+     "code": "INPGP"
+    },
+    {
+     "type": "ICD",
+     "code": "INBFR6"
+    },
+    {
+     "type": "ICD",
+     "code": "INJUX6"
+    },
+    {
+     "type": "ICD",
+     "code": "INRTM"
+    },
+    {
+     "type": "ICD",
+     "code": "INREA6"
+    },
+    {
+     "type": "ICD",
+     "code": "INSGF6"
+    },
+    {
+     "type": "ICD",
+     "code": "INBDM"
+    },
+    {
+     "type": "ICD",
+     "code": "ININD6"
+    },
+    {
+     "type": "ICD",
+     "code": "INTKD"
+    },
+    {
+     "type": "ICD",
+     "code": "INPWL6"
+    }
+   ]
+  },
+  {
+   "agentCode": "INMAA",
+   "agentName": "CHENNAI(NSA)(INMAA)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "INMAA"
+    },
+    {
+     "type": "Sea Port",
+     "code": "INKTP"
+    },
+    {
+     "type": "Sea Port",
+     "code": "INKRI"
+    },
+    {
+     "type": "ICD",
+     "code": "INHYD"
+    }
+   ]
+  },
+  {
+   "agentCode": "INMUN",
+   "agentName": "GUJARAT(NSA)(INMUN)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "INHZA"
+    },
+    {
+     "type": "Sea Port",
+     "code": "INIXY"
+    },
+    {
+     "type": "Sea Port",
+     "code": "INMUN"
+    },
+    {
+     "type": "Sea Port",
+     "code": "INPAV"
+    },
+    {
+     "type": "ICD",
+     "code": "INBGK6"
+    },
+    {
+     "type": "ICD",
+     "code": "INAHD"
+    },
+    {
+     "type": "ICD",
+     "code": "INAKL"
+    },
+    {
+     "type": "ICD",
+     "code": "INRUG6"
+    },
+    {
+     "type": "ICD",
+     "code": "INBRC"
+    },
+    {
+     "type": "ICD",
+     "code": "ICD KHOD"
+    },
+    {
+     "type": "ICD",
+     "code": "INWDH6"
+    },
+    {
+     "type": "ICD",
+     "code": "INPNI"
+    },
+    {
+     "type": "ICD",
+     "code": "INJKA"
+    },
+    {
+     "type": "ICD",
+     "code": "INSGF6"
+    },
+    {
+     "type": "ICD",
+     "code": "INSAU"
+    },
+    {
+     "type": "ICD",
+     "code": "INSAJ"
+    }
+   ]
+  },
+  {
+   "agentCode": "INNML",
+   "agentName": "MANGALORE(INNML)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "INNML"
+    }
+   ]
+  },
+  {
+   "agentCode": "INNSA",
+   "agentName": "NHAVA SHEVA(INNSA)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "INBOM"
+    },
+    {
+     "type": "Sea Port",
+     "code": "INHZA"
+    },
+    {
+     "type": "Sea Port",
+     "code": "INNSA"
+    },
+    {
+     "type": "ICD",
+     "code": "INAHD"
+    },
+    {
+     "type": "ICD",
+     "code": "INAKL"
+    },
+    {
+     "type": "ICD",
+     "code": "INRUG6"
+    },
+    {
+     "type": "ICD",
+     "code": "INBRC"
+    },
+    {
+     "type": "ICD",
+     "code": "INBOK6"
+    },
+    {
+     "type": "ICD",
+     "code": "INCCH"
+    },
+    {
+     "type": "ICD",
+     "code": "INHYD"
+    },
+    {
+     "type": "ICD",
+     "code": "ICD KHOD"
+    },
+    {
+     "type": "ICD",
+     "code": "INMPR"
+    },
+    {
+     "type": "ICD",
+     "code": "INMWA"
+    },
+    {
+     "type": "ICD",
+     "code": "INKPK"
+    },
+    {
+     "type": "ICD",
+     "code": "INMUL"
+    },
+    {
+     "type": "ICD",
+     "code": "INNGP"
+    },
+    {
+     "type": "ICD",
+     "code": "INPNK"
+    },
+    {
+     "type": "ICD",
+     "code": "ININD"
+    },
+    {
+     "type": "ICD",
+     "code": "INBNG"
+    },
+    {
+     "type": "ICD",
+     "code": "INTMX6"
+    },
+    {
+     "type": "ICD",
+     "code": "INSAJ"
+    },
+    {
+     "type": "ICD",
+     "code": "INVAL"
+    },
+    {
+     "type": "ICD",
+     "code": "INWAL"
+    }
+   ]
+  },
+  {
+   "agentCode": "INTUT",
+   "agentName": "TUTICORIN(NSA)(INTUT)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "INTUT"
+    },
+    {
+     "type": "ICD",
+     "code": "INMDU"
+    }
+   ]
+  },
+  {
+   "agentCode": "INVTZ",
+   "agentName": "VIZAG(NSA)(INVTZ)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "INVTZ"
+    },
+    {
+     "type": "ICD",
+     "code": "NPBRG"
+    },
+    {
+     "type": "ICD",
+     "code": "INJJK6"
+    },
+    {
+     "type": "ICD",
+     "code": "INSKD"
+    }
+   ]
+  },
+  {
+   "agentCode": "IQUQR3",
+   "agentName": "UMMQASR - TSV AGENT(Gezairi)(IQUQR3)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "IQUQR"
+    }
+   ]
+  },
+  {
+   "agentCode": "IQUQR4",
+   "agentName": "UMMQASR - TSV(IQUQR4)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "IQUQR"
+    }
+   ]
+  },
+  {
+   "agentCode": "IRBND",
+   "agentName": "BANDAR ABBAS - TSV AGENT(IRBND)",
+   "ports": [
+    {
+     "type": "ICD",
+     "code": "ASG"
+    },
+    {
+     "type": "ICD",
+     "code": "ININD"
+    }
+   ]
+  },
+  {
+   "agentCode": "IRBND2",
+   "agentName": "BANDAR ABBAS(IRBND2)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "IRASA"
+    },
+    {
+     "type": "Sea Port",
+     "code": "IRBND"
+    },
+    {
+     "type": "Sea Port",
+     "code": "IRBIK"
+    },
+    {
+     "type": "Sea Port",
+     "code": "IRBUZ"
+    },
+    {
+     "type": "Sea Port",
+     "code": "IRZBR"
+    },
+    {
+     "type": "Sea Port",
+     "code": "TJDYU"
+    },
+    {
+     "type": "Sea Port",
+     "code": "TYDYU"
+    },
+    {
+     "type": "Sea Port",
+     "code": "IRKHO"
+    },
+    {
+     "type": "ICD",
+     "code": "KZALM"
+    },
+    {
+     "type": "ICD",
+     "code": "UZTAS"
+    }
+   ]
+  },
+  {
+   "agentCode": "JPUKB",
+   "agentName": "JAPAN DUMMY AGENT(JPUKB)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "JPUKB"
+    }
+   ]
+  },
+  {
+   "agentCode": "KEMBA2",
+   "agentName": "MOMBASA - RTW(KEMBA2)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "KEMBA"
+    }
+   ]
+  },
+  {
+   "agentCode": "KHPNH",
+   "agentName": "CAMBODIA - TSV AGENT(KHPNH)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "KHPNH"
+    },
+    {
+     "type": "Sea Port",
+     "code": "KHKOS"
+    }
+   ]
+  },
+  {
+   "agentCode": "KRBUS",
+   "agentName": "KOREA - TSV AGENT(KRBUS)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "KRINC"
+    },
+    {
+     "type": "Sea Port",
+     "code": "KRPUS"
+    }
+   ]
+  },
+  {
+   "agentCode": "KWSWK2",
+   "agentName": "KUWAIT- TSV AGENT(KWSWK2)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "KWSAA"
+    },
+    {
+     "type": "Sea Port",
+     "code": "KWSWK"
+    }
+   ]
+  },
+  {
+   "agentCode": "LBBEY",
+   "agentName": "GEVO-TSV AGENT(LBBEY)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "LBBEY"
+    }
+   ]
+  },
+  {
+   "agentCode": "LKCMB3",
+   "agentName": "COLOMBO - TSV AGENT(MAXX)(LKCMB3)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "LKCMB"
+    }
+   ]
+  },
+  {
+   "agentCode": "MMRGN",
+   "agentName": "YANGON - TSV AGENT(MMRGN)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "MMRGN"
+    }
+   ]
+  },
+  {
+   "agentCode": "MVMLE",
+   "agentName": "MALE - TSV AGENT(GCL)(MVMLE)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "MVMLE"
+    }
+   ]
+  },
+  {
+   "agentCode": "MVMLE2",
+   "agentName": "MALE - TSV AGENT(SLM)(MVMLE2)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "MVMLE"
+    }
+   ]
+  },
+  {
+   "agentCode": "MYBKI",
+   "agentName": "KOTA KINABALU(MYBKI)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "MYBKI"
+    }
+   ]
+  },
+  {
+   "agentCode": "MYBTU",
+   "agentName": "BINTULU(MYBTU)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "MYBTU"
+    }
+   ]
+  },
+  {
+   "agentCode": "MYKCH",
+   "agentName": "MAC - TSV AGENT(MYKCH)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "MYKCH"
+    }
+   ]
+  },
+  {
+   "agentCode": "MYPKG",
+   "agentName": "PORTKLANG(MYPKG)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "MYPGU"
+    },
+    {
+     "type": "Sea Port",
+     "code": "MYPEN"
+    },
+    {
+     "type": "Sea Port",
+     "code": "MYPKW"
+    },
+    {
+     "type": "Sea Port",
+     "code": "MYPKG"
+    },
+    {
+     "type": "Sea Port",
+     "code": "MYKCH"
+    },
+    {
+     "type": "Sea Port",
+     "code": "MYSBW"
+    },
+    {
+     "type": "Sea Port",
+     "code": "MYTPP"
+    }
+   ]
+  },
+  {
+   "agentCode": "NLRTM",
+   "agentName": "NETHERLANDS-TSV AGENT(NLRTM)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "NLRTM"
+    }
+   ]
+  },
+  {
+   "agentCode": "OMSOH1",
+   "agentName": "SOHAR - PRINCIPLE AGENT(OMSOH1)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "OMSOH"
+    }
+   ]
+  },
+  {
+   "agentCode": "OMSOH3",
+   "agentName": "SOHAR-(NAVIO)(OMSOH3)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "OMSOH"
+    }
+   ]
+  },
+  {
+   "agentCode": "OMSOH4",
+   "agentName": "SOHAR - TSV AGENT(RUBY)(OMSOH4)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "OMSOH"
+    }
+   ]
+  },
+  {
+   "agentCode": "PHMNL",
+   "agentName": "PHILIPPINES - TSV AGENT(PHMNL)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "PHMNL"
+    }
+   ]
+  },
+  {
+   "agentCode": "PKKHI3",
+   "agentName": "KARACHI-EMA(PKKHI3)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "PKKHI"
+    },
+    {
+     "type": "Sea Port",
+     "code": "PKBQM"
+    }
+   ]
+  },
+  {
+   "agentCode": "PLWAW",
+   "agentName": "POLAND-TSV AGENT(PLWAW)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "PLGDY"
+    },
+    {
+     "type": "Sea Port",
+     "code": "PLWAW"
+    }
+   ]
+  },
+  {
+   "agentCode": "QADOH1",
+   "agentName": "QATAR - TSV AGENT (GULF WAREHOUSING)(QADOH1)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "QADOH"
+    },
+    {
+     "type": "Sea Port",
+     "code": "QAHMD"
+    }
+   ]
+  },
+  {
+   "agentCode": "SADMN4",
+   "agentName": "SAUDI ARABIA - SAUDI SHIPPING(SADMN4)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "SADMN"
+    },
+    {
+     "type": "Sea Port",
+     "code": "SAJED"
+    }
+   ]
+  },
+  {
+   "agentCode": "SADMN7",
+   "agentName": "SAUDI ARABIA - GRAND GATEWAY (DAMM)(SADMN7)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "SADMN"
+    }
+   ]
+  },
+  {
+   "agentCode": "SAJED2",
+   "agentName": "SAUDI ARABIA - GRAND GATEWAY (JED)(SAJED2)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "SAJED"
+    }
+   ]
+  },
+  {
+   "agentCode": "SDPZU1",
+   "agentName": "SUDAN - OCEAN SHIPPING (TSV AGENT)(SDPZU1)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "SDPZU"
+    }
+   ]
+  },
+  {
+   "agentCode": "SGSIN",
+   "agentName": "SINGAPORE(SGSIN)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "SGSIN"
+    }
+   ]
+  },
+  {
+   "agentCode": "THBKK3",
+   "agentName": "THAILAND(THBKK3)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "THBKK"
+    },
+    {
+     "type": "Sea Port",
+     "code": "THLCH"
+    }
+   ]
+  },
+  {
+   "agentCode": "TRIST",
+   "agentName": "TURKEY(TRIST)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "EGDAM"
+    },
+    {
+     "type": "Sea Port",
+     "code": "TRMER"
+    }
+   ]
+  },
+  {
+   "agentCode": "TWKEE",
+   "agentName": "TAIWAN - TSV AGENT(TWKEE)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "TWKHH"
+    },
+    {
+     "type": "Sea Port",
+     "code": "TWKEE"
+    },
+    {
+     "type": "Sea Port",
+     "code": "TWTXG"
+    }
+   ]
+  },
+  {
+   "agentCode": "TZDAR2",
+   "agentName": "TANZANIA - (RAIS)(TZDAR2)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "TZDAR"
+    }
+   ]
+  },
+  {
+   "agentCode": "VNSGN2",
+   "agentName": "VIETNAM(VNSGN2)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "VNCLI1"
+    },
+    {
+     "type": "Sea Port",
+     "code": "VNDAD"
+    },
+    {
+     "type": "Sea Port",
+     "code": "VNHPH"
+    },
+    {
+     "type": "Sea Port",
+     "code": "VNSGN"
+    }
+   ]
+  },
+  {
+   "agentCode": "VNSGN3",
+   "agentName": "HAIPHONG - TSV AGENT (DJ SHIPPING)(VNSGN3)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "VNHPH"
+    },
+    {
+     "type": "Sea Port",
+     "code": "VNSGN"
+    }
+   ]
+  },
+  {
+   "agentCode": "YEHOD",
+   "agentName": "HODEIDAH - TSV AGENT(YEHOD)",
+   "ports": [
+    {
+     "type": "Sea Port",
+     "code": "YEADE"
+    },
+    {
+     "type": "Sea Port",
+     "code": "YEHOD"
+    }
+   ]
+  }
+ ]
+}

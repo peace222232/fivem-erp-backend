@@ -4,6 +4,7 @@ const FIELD_LABELS = {
   partyCode: 'Party Code',
   consigneeCode: 'Consignee Code',
   vesselCode: 'Vessel Code',
+  agentCode: 'Agent Code',
   employeeCode: 'Employee Code',
   email: 'Email',
 };

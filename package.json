@@ -10,7 +10,8 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "seed:admin": "node seed/seedAdmin.js"
+    "seed:admin": "node seed/seedAdmin.js",
+    "seed:ports": "node seed/portsAgents.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

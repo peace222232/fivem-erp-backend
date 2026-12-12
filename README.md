@@ -61,6 +61,22 @@ PUT    /api/clients/:id/reset-password    Admin only  { password }
 
 /api/consignees                           same as /api/clients
 /api/vessels                              same, without reset-password
+GET    /api/vessels/export                -> { data: [{ vesselCode, vesselName, imoCode }], total }
+POST   /api/vessels/import                Admin only  { rows: [{ row, vesselCode, vesselName, imoCode }], dryRun }
+```
+
+### Vessel import rules
+
+`POST /api/vessels/import` takes up to 5,000 rows read from an Excel sheet. With `dryRun: true` it saves nothing and only returns the per-row result, which the preview uses. Every rule is checked on the server, so both calls give the same answer:
+
+- Values are kept as given. Only spaces at the ends are removed; code and name are upper-cased, the same as in the Vessel model.
+- Vessel Code or Vessel Name missing, or an IMO Code that is not a valid IMO number: `error`, skipped.
+- The same Vessel Code more than once with different name or IMO: `conflict`, every copy skipped.
+- The same Vessel Code more than once with identical details: the first copy is imported, the rest are marked `duplicate`.
+- A Vessel Code already in Vessel Master: `exists`, skipped, and the existing record is kept.
+- Everything else: `ready`, which means imported once `dryRun` is false.
+
+```
 
 GET    /api/dashboard/stats
 GET    /api/health

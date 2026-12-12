@@ -43,7 +43,8 @@ const lineSchema = new mongoose.Schema({
   siCutTime: time,
   loadlistCutDate: { type: Date, default: null },
   loadlistCutTime: time,
-  carrier: text(80),
+  carrierId: { type: ObjectId, ref: 'Carrier', default: null },
+  carrier: text(80), // typed text from before Carrier Master; kept only to show old bookings
   quantity: {
     type: Number,
     required: [true, 'Quantity is required'],
@@ -79,7 +80,9 @@ const lineSchema = new mongoose.Schema({
   imoClass: text(10), // only for Hazardous
   unNo: { ...text(4), match: [/^(\d{4})?$/, 'UN No. must be 4 digits'] }, // only for Hazardous
   commodityDescription: text(300),
-  depot: text(100),
+  // Depot at the booking's Port of Loading (Depot Master). Container Depot Out takes containers from it.
+  depotId: { type: ObjectId, ref: 'Depot', default: null },
+  depot: text(100), // typed text from before Depot Master; kept only to show old bookings
   saCode: text(30),
   shipId: text(30),
   scnCode: text(30),

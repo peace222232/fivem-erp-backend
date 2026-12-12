@@ -17,6 +17,31 @@ export function isValidIMO(value) {
   return sum % 10 === digits[6];
 }
 
+// ISO 6346 container number: 3-letter owner code, category U/J/Z, 6-digit serial, check digit.
+export const CONTAINER_NO_RE = /^[A-Z]{3}[UJZ]\d{7}$/;
+const ISO_LETTER = 'A10B12C13D14E15F16G17H18I19J20K21L23M24N25O26P27Q28R29S30T31U32V34W35X36Y37Z38'
+  .match(/[A-Z]\d+/g)
+  .reduce((m, p) => ({ ...m, [p[0]]: Number(p.slice(1)) }), {});
+
+/** The check digit (last digit) that a container number such as CBHU578184? must end with. */
+export function containerCheckDigit(no) {
+  const sum = no
+    .slice(0, 10)
+    .split('')
+    .reduce((acc, ch, i) => acc + (ISO_LETTER[ch] ?? Number(ch)) * 2 ** i, 0);
+  return (sum % 11) % 10;
+}
+
+/** Empty string when valid, otherwise the reason. */
+export function containerNoProblem(value) {
+  const no = String(value || '').trim().toUpperCase();
+  if (!no) return 'Container No is required';
+  if (!CONTAINER_NO_RE.test(no)) return 'Container No must be 4 letters (ending in U, J or Z) and 7 digits, e.g. CBHU5781844';
+  const check = containerCheckDigit(no);
+  if (check !== Number(no[10])) return `Container No ${no} fails the check digit: the last digit should be ${check}. Please check for a typing mistake.`;
+  return '';
+}
+
 /**
  * Normalises and validates a Client / Consignee payload in place.
  * Indian tax / postal checks only apply when the country is India.

@@ -6,7 +6,11 @@ import Agent from '../models/Agent.js';
 import Client from '../models/Client.js';
 import Vessel from '../models/Vessel.js';
 import SalesPricingPerson from '../models/SalesPricingPerson.js';
+import Carrier from '../models/Carrier.js';
+import Depot from '../models/Depot.js';
+import Container from '../models/Container.js';
 import { asyncHandler, AppError } from '../middleware/asyncHandler.js';
+import { blank, toDate } from '../utils/dates.js';
 
 const COLLATION = { locale: 'en', numericOrdering: true };
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -36,17 +40,7 @@ const LINE_NUMBERS = ['quantity', 'noOfBl', 'freightPerCont', 'weightPerCont', '
 
 /* ---------- input cleaning ---------- */
 
-const blank = (v) => v === undefined || v === null || (typeof v === 'string' && v.trim() === '');
 const str = (v) => (blank(v) ? '' : String(v).trim());
-
-/** Accepts YYYY-MM-DD (from a date picker) or a full ISO date; stores midnight UTC of that day. */
-function toDate(v, label) {
-  if (blank(v)) return null;
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v));
-  const d = m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])) : new Date(NaN);
-  if (Number.isNaN(d.getTime()) || (m && d.getUTCDate() !== +m[3])) throw new AppError(`${label} is not a valid date`);
-  return d;
-}
 
 function toNumber(v, label) {
   if (blank(v)) return null;
@@ -73,13 +67,19 @@ const LABELS = {
 function cleanLine(raw, i) {
   if (!raw || typeof raw !== 'object') throw new AppError(`Container line ${i + 1} is not valid`);
   const where = (label) => `Line ${i + 1}: ${label}`;
-  const line = { vessel: toId(raw.vessel, where('Vessel')) };
+  const line = {
+    vessel: toId(raw.vessel, where('Vessel')),
+    carrierId: toId(raw.carrierId, where('Carrier')),
+    depotId: toId(raw.depotId, where('Depot')),
+  };
   for (const k of LINE_TEXT) if (raw[k] !== undefined) line[k] = str(raw[k]);
   for (const k of LINE_DATES) line[k] = toDate(raw[k], where(LABELS[k]));
   for (const k of LINE_NUMBERS) line[k] = toNumber(raw[k], where(LABELS[k]));
   if (raw._id && mongoose.isValidObjectId(raw._id)) line._id = raw._id;
   if (line.unNo) line.unNo = line.unNo.replace(/^UN\s*/i, '');
   if (!line.containerLine) line.containerLine = BL_PREFIX_LINE;
+  if (line.carrierId) line.carrier = '';
+  if (line.depotId) line.depot = '';
   return line;
 }
 
@@ -154,6 +154,25 @@ async function checkReferences(b, excludeId) {
   }
   if (b.deliveryAgent && !agentById.has(b.deliveryAgent)) errors.push('The chosen Delivery Agent no longer exists');
 
+  const carrierIds = [...new Set(b.lines.map((l) => l.carrierId).filter(Boolean))];
+  const depotIds = [...new Set(b.lines.map((l) => l.depotId).filter(Boolean))];
+  const [carrierCount, depots] = await Promise.all([
+    carrierIds.length ? Carrier.countDocuments({ _id: { $in: carrierIds } }) : 0,
+    depotIds.length ? Depot.find({ _id: { $in: depotIds } }).select('name location').lean() : [],
+  ]);
+  if (carrierCount !== carrierIds.length) errors.push('A carrier on one of the container lines no longer exists');
+  const depotById = new Map(depots.map((d) => [String(d._id), d]));
+  const pol = b.portOfLoading.place;
+  b.lines.forEach((l, i) => {
+    if (!l.depotId) return;
+    const d = depotById.get(l.depotId);
+    if (!d) errors.push(`Line ${i + 1}: the chosen depot no longer exists`);
+    else if (pol && String(d.location) !== pol) {
+      const where = portById.get(pol)?.name || 'the Port of Loading';
+      errors.push(`Line ${i + 1}: depot ${d.name} is not at ${where}. Choose a depot at the Port of Loading.`);
+    }
+  });
+
   const vesselIds = [...new Set(b.lines.map((l) => l.vessel).filter(Boolean))];
   if (vesselIds.length && (await Vessel.countDocuments({ _id: { $in: vesselIds } })) !== vesselIds.length) {
     errors.push('A vessel on one of the container lines no longer exists');
@@ -184,6 +203,57 @@ async function freeRefNo() {
   throw new AppError('Could not find a free Ref No. Please try again.', 503);
 }
 
+/* ---------- containers taken out of the depot (Container Depot Out) ---------- */
+
+/** { lineId: number of containers out of the depot for that booking line } */
+async function depotOutByLine(bookingId) {
+  const rows = await Container.aggregate([
+    { $match: { booking: new mongoose.Types.ObjectId(String(bookingId)), status: 'Depot Out' } },
+    { $group: { _id: '$bookingLine', n: { $sum: 1 } } },
+  ]);
+  return Object.fromEntries(rows.map((r) => [String(r._id), r.n]));
+}
+
+/**
+ * Once containers are out of the depot for a line, that line must keep its size, type and depot,
+ * cannot drop below that many containers, and cannot be removed.
+ */
+async function checkDepotOut(existing, b) {
+  const out = await depotOutByLine(existing._id);
+  if (!Object.keys(out).length) return;
+  const errors = [];
+  const newById = new Map(b.lines.filter((l) => l._id).map((l) => [String(l._id), l]));
+  existing.lines.forEach((old, i) => {
+    const n = out[String(old._id)];
+    if (!n) return;
+    const label = `Line ${i + 1} (${old.quantity} × ${old.size}${old.containerType})`;
+    const now = newById.get(String(old._id));
+    if (!now) return errors.push(`${label} has ${n} container(s) out of the depot and cannot be removed`);
+    if (now.size !== old.size || now.containerType !== old.containerType) {
+      errors.push(`${label}: size and type cannot change while ${n} container(s) are out of the depot`);
+    }
+    if (String(now.depotId || '') !== String(old.depotId || '')) {
+      errors.push(`${label}: the depot cannot change while ${n} container(s) are out of it`);
+    }
+    if (now.quantity != null && now.quantity < n) {
+      errors.push(`${label}: quantity cannot be less than the ${n} container(s) already out of the depot`);
+    }
+  });
+  if (errors.length) {
+    errors.push('Put the containers back in Container Depot Out first');
+    throw new AppError(errors.join('. '), 409, errors);
+  }
+}
+
+/** Available containers per depot, size and type: [{ depot, size, type, n }] */
+async function availableStock() {
+  const rows = await Container.aggregate([
+    { $match: { status: 'Available' } },
+    { $group: { _id: { depot: '$depot', size: '$size', type: '$containerType' }, n: { $sum: 1 } } },
+  ]);
+  return rows.map((r) => ({ depot: r._id.depot, size: r._id.size, type: r._id.type, n: r.n }));
+}
+
 /* ---------- handlers ---------- */
 
 const LIST_POPULATE = [
@@ -201,18 +271,23 @@ const FULL_POPULATE = [
     { path: `${k}.agent`, select: 'agentCode agentName' },
   ]),
   { path: 'deliveryAgent', select: 'agentCode agentName' },
+  { path: 'lines.carrierId', select: 'carrierCode name' },
+  { path: 'lines.depotId', select: 'name' },
 ];
 
 /** GET /api/bookings/options — everything the booking form's dropdowns need, in one call. */
 export const bookingOptions = asyncHandler(async (_req, res) => {
-  const [ports, agents, clients, people, vessels] = await Promise.all([
+  const [ports, agents, clients, people, vessels, carriers, depots, stock] = await Promise.all([
     Port.find().select('code name type').sort({ name: 1 }).collation(COLLATION).lean(),
     Agent.find().select('agentCode agentName ports').sort({ agentName: 1 }).collation(COLLATION).lean(),
     Client.find().select('partyCode partyName').sort({ partyName: 1 }).collation(COLLATION).lean(),
     SalesPricingPerson.find().select('employeeCode name role').sort({ name: 1 }).collation(COLLATION).lean(),
     Vessel.find().select('vesselCode vesselName').sort({ vesselName: 1 }).collation(COLLATION).lean(),
+    Carrier.find().select('carrierCode name').sort({ name: 1 }).collation(COLLATION).lean(),
+    Depot.find().select('name location').sort({ name: 1 }).collation(COLLATION).lean(),
+    availableStock(),
   ]);
-  res.json({ ports, agents, clients, people, vessels });
+  res.json({ ports, agents, clients, people, vessels, carriers, depots, stock });
 });
 
 /** POST /api/bookings/generate-ref — GENERATE REF. */
@@ -269,7 +344,7 @@ export const listBookings = asyncHandler(async (req, res) => {
 export const getBooking = asyncHandler(async (req, res) => {
   const booking = await Booking.findById(req.params.id).lean();
   if (!booking) throw new AppError('Booking not found', 404);
-  res.json(booking);
+  res.json({ ...booking, depotOut: await depotOutByLine(booking._id) });
 });
 
 export const createBooking = asyncHandler(async (req, res) => {
@@ -296,6 +371,7 @@ export const updateBooking = asyncHandler(async (req, res) => {
   if (!booking) throw new AppError('Booking not found', 404);
   const data = cleanBooking(req.body);
   await checkReferences(data, booking._id);
+  await checkDepotOut(booking, data);
   // Ref No / DO No may be cleared on edit.
   if (!data.refNo) booking.refNo = undefined;
   if (!data.doNo) booking.doNo = undefined;
@@ -308,6 +384,13 @@ export const updateBooking = asyncHandler(async (req, res) => {
 export const deleteBooking = asyncHandler(async (req, res) => {
   const booking = await Booking.findById(req.params.id);
   if (!booking) throw new AppError('Booking not found', 404);
+  const out = await Container.countDocuments({ booking: booking._id, status: 'Depot Out' });
+  if (out) {
+    throw new AppError(
+      `Booking ${booking.bookingNo} has ${out} container(s) out of the depot. Put them back in Container Depot Out before deleting.`,
+      409
+    );
+  }
   await booking.deleteOne();
   res.json({ message: `Booking ${booking.bookingNo} deleted` });
 });

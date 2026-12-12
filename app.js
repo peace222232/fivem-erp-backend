@@ -11,6 +11,10 @@ import salesPricingRoutes from './routes/salesPricingRoutes.js';
 import portRoutes from './routes/portRoutes.js';
 import agentRoutes from './routes/agentRoutes.js';
 import bookingRoutes from './routes/bookingRoutes.js';
+import carrierRoutes from './routes/carrierRoutes.js';
+import depotRoutes from './routes/depotRoutes.js';
+import containerRoutes from './routes/containerRoutes.js';
+import depotOutRoutes from './routes/depotOutRoutes.js';
 import dashboardRoutes from './routes/dashboardRoutes.js';
 import { notFound, errorHandler } from './middleware/errorHandler.js';
 
@@ -47,6 +51,10 @@ export function createApp() {
   app.use('/api/ports', portRoutes);
   app.use('/api/agents', agentRoutes);
   app.use('/api/bookings', bookingRoutes);
+  app.use('/api/carriers', carrierRoutes);
+  app.use('/api/depots', depotRoutes);
+  app.use('/api/containers', containerRoutes);
+  app.use('/api/depot-out', depotOutRoutes);
   app.use('/api/dashboard', dashboardRoutes);
 
   app.use(notFound);

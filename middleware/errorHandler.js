@@ -9,6 +9,8 @@ const FIELD_LABELS = {
   bookingNo: 'Booking No',
   refNo: 'Ref No',
   doNo: 'DO No',
+  carrierCode: 'Carrier Code',
+  containerNo: 'Container No',
   email: 'Email',
 };
 

@@ -7,6 +7,7 @@ import authRoutes from './routes/authRoutes.js';
 import clientRoutes from './routes/clientRoutes.js';
 import consigneeRoutes from './routes/consigneeRoutes.js';
 import vesselRoutes from './routes/vesselRoutes.js';
+import salesPricingRoutes from './routes/salesPricingRoutes.js';
 import dashboardRoutes from './routes/dashboardRoutes.js';
 import { notFound, errorHandler } from './middleware/errorHandler.js';
 
@@ -39,6 +40,7 @@ export function createApp() {
   app.use('/api/clients', clientRoutes);
   app.use('/api/consignees', consigneeRoutes);
   app.use('/api/vessels', vesselRoutes);
+  app.use('/api/sales-pricing', salesPricingRoutes);
   app.use('/api/dashboard', dashboardRoutes);
 
   app.use(notFound);

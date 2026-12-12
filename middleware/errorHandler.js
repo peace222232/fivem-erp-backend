@@ -6,6 +6,9 @@ const FIELD_LABELS = {
   vesselCode: 'Vessel Code',
   agentCode: 'Agent Code',
   employeeCode: 'Employee Code',
+  bookingNo: 'Booking No',
+  refNo: 'Ref No',
+  doNo: 'DO No',
   email: 'Email',
 };
 

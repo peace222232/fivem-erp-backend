@@ -311,7 +311,12 @@ export const listBookings = asyncHandler(async (req, res) => {
   if (from || to) {
     and.push({ bookingDate: { ...(from ? { $gte: from } : {}), ...(to ? { $lte: to } : {}) } });
   }
-  if (req.query.status) and.push({ status: String(req.query.status) });
+  // ids=a,b,c: only these bookings (the ticked rows, for Excel).
+  if (req.query.ids) {
+    const ids = String(req.query.ids).split(',').map((s) => s.trim()).filter(Boolean).slice(0, 500);
+    if (ids.some((id) => !mongoose.isValidObjectId(id))) throw new AppError('One of the bookings is not valid');
+    and.push({ _id: { $in: ids.map((id) => new mongoose.Types.ObjectId(id)) } });
+  }
 
   const search = str(req.query.search);
   if (search) {
@@ -328,8 +333,11 @@ export const listBookings = asyncHandler(async (req, res) => {
     });
   }
 
-  const filter = and.length ? { $and: and } : {};
-  const [data, total] = await Promise.all([
+  // The status filter is kept apart so the status chips can show counts for every status.
+  const status = req.query.status ? String(req.query.status) : '';
+  const withoutStatus = and.length ? { $and: and } : {};
+  const filter = status ? { $and: [...and, { status }] } : withoutStatus;
+  const [data, total, byStatus] = await Promise.all([
     Booking.find(filter)
       .sort({ bookingDate: -1, createdAt: -1 })
       .skip(all ? 0 : (page - 1) * limit)
@@ -337,8 +345,26 @@ export const listBookings = asyncHandler(async (req, res) => {
       .populate(all ? FULL_POPULATE : LIST_POPULATE)
       .lean(),
     Booking.countDocuments(filter),
+    all ? [] : Booking.aggregate([{ $match: withoutStatus }, { $group: { _id: '$status', n: { $sum: 1 } } }]),
   ]);
-  res.json({ data, total, page: all ? 1 : page, limit, pages: all ? 1 : Math.max(Math.ceil(total / limit), 1) });
+  if (all) {
+    return res.json({ data, total, page: 1, limit, pages: 1 });
+  }
+
+  // Containers out of the depot for each line on this page (for the container blocks).
+  const outRows = data.length
+    ? await Container.aggregate([
+      { $match: { booking: { $in: data.map((b) => b._id) }, status: 'Depot Out' } },
+      { $group: { _id: { b: '$booking', l: '$bookingLine' }, n: { $sum: 1 } } },
+    ])
+    : [];
+  const outMap = {};
+  for (const r of outRows) (outMap[String(r._id.b)] ||= {})[String(r._id.l)] = r.n;
+  const rows = data.map((b) => ({ ...b, depotOut: outMap[String(b._id)] || {} }));
+
+  const statusCounts = Object.fromEntries(byStatus.map((r) => [r._id, r.n]));
+  statusCounts.All = byStatus.reduce((s, r) => s + r.n, 0);
+  res.json({ data: rows, total, page, limit, pages: Math.max(Math.ceil(total / limit), 1), statusCounts });
 });
 
 export const getBooking = asyncHandler(async (req, res) => {

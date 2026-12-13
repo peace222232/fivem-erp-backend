@@ -74,8 +74,11 @@ export const depotOutDetails = asyncHandler(async (req, res) => {
         .sort({ inDate: 1, containerNo: 1 })
         .lean(),
       Container.find({ booking: booking._id, bookingLine: line._id, status: 'Depot Out' })
-        .select(CONTAINER_FIELDS)
-        .populate('depot', 'name')
+        .select(`${CONTAINER_FIELDS} outBy`)
+        .populate([
+          { path: 'depot', select: 'name' },
+          { path: 'outBy', select: 'name' },
+        ])
         .sort({ outDate: 1, containerNo: 1 })
         .lean(),
     ]);

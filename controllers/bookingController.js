@@ -373,6 +373,37 @@ export const getBooking = asyncHandler(async (req, res) => {
   res.json({ ...booking, depotOut: await depotOutByLine(booking._id) });
 });
 
+/**
+ * GET /api/bookings/:id/overview — read-only Booking 360: the booking with every name filled in,
+ * its containers out of the depot (with who released them), and who created and last changed it.
+ */
+export const getBookingOverview = asyncHandler(async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) throw new AppError('Booking not found', 404);
+  const booking = await Booking.findById(req.params.id)
+    .populate([
+      ...FULL_POPULATE,
+      { path: 'createdBy', select: 'name' },
+      { path: 'updatedBy', select: 'name' },
+    ])
+    .lean();
+  if (!booking) throw new AppError('Booking not found', 404);
+
+  const containers = await Container.find({ booking: booking._id, status: 'Depot Out' })
+    .select('containerNo size containerType bookingLine outDate portDoNo outBy depot updatedAt')
+    .populate([
+      { path: 'outBy', select: 'name' },
+      { path: 'depot', select: 'name' },
+    ])
+    .sort({ outDate: 1, containerNo: 1 })
+    .lean();
+
+  const outByLine = {};
+  for (const c of containers) outByLine[String(c.bookingLine)] = (outByLine[String(c.bookingLine)] || 0) + 1;
+  const lines = booking.lines.map((l, i) => ({ ...l, no: i + 1, outCount: outByLine[String(l._id)] || 0 }));
+
+  res.json({ ...booking, lines, containers });
+});
+
 export const createBooking = asyncHandler(async (req, res) => {
   const data = cleanBooking(req.body);
   await checkReferences(data);

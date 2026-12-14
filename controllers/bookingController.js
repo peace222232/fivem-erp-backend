@@ -9,6 +9,7 @@ import SalesPricingPerson from '../models/SalesPricingPerson.js';
 import Carrier from '../models/Carrier.js';
 import Depot from '../models/Depot.js';
 import Container from '../models/Container.js';
+import BillOfLading from '../models/BillOfLading.js';
 import { asyncHandler, AppError } from '../middleware/asyncHandler.js';
 import { blank, toDate } from '../utils/dates.js';
 
@@ -432,7 +433,12 @@ export const getBookingOverview = asyncHandler(async (req, res) => {
   for (const c of containers) outByLine[String(c.bookingLine)] = (outByLine[String(c.bookingLine)] || 0) + 1;
   const lines = booking.lines.map((l, i) => ({ ...l, no: i + 1, outCount: outByLine[String(l._id)] || 0 }));
 
-  res.json({ ...booking, lines, containers });
+  const bls = await BillOfLading.find({ booking: booking._id })
+    .select('blNo actBlNo blType blStatus holdStatus containers.containerNo createdAt')
+    .sort({ createdAt: 1 })
+    .lean();
+
+  res.json({ ...booking, lines, containers, bls });
 });
 
 export const createBooking = asyncHandler(async (req, res) => {

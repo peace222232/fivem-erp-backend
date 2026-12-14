@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import Booking from '../models/Booking.js';
 import Container from '../models/Container.js';
+import BillOfLading from '../models/BillOfLading.js';
 import { asyncHandler, AppError } from '../middleware/asyncHandler.js';
 import { toDate } from '../utils/dates.js';
 
@@ -134,6 +135,14 @@ export const takeOut = asyncHandler(async (req, res) => {
 export const putBack = asyncHandler(async (req, res) => {
   const booking = await findBooking(req.params.bookingId);
   const chosen = ids(req.body.containers, 'put back');
+  // A container on a Bill of Lading must come off the BL first (Bill of Lading → Split or Merge BL).
+  const onBl = await BillOfLading.find({ 'containers.container': { $in: chosen } }).select('blNo containers.container containers.containerNo').lean();
+  if (onBl.length) {
+    const which = onBl.flatMap((bl) =>
+      bl.containers.filter((c) => chosen.includes(String(c.container))).map((c) => `${c.containerNo} is on BL ${bl.blNo}`)
+    );
+    throw new AppError(`${which.join(', ')}. Take it off the BL on Split or Merge BL before putting it back.`, 409);
+  }
   const { modifiedCount } = await Container.updateMany(
     { _id: { $in: chosen }, booking: booking._id, status: 'Depot Out' },
     {

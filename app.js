@@ -17,6 +17,7 @@ import containerRoutes from './routes/containerRoutes.js';
 import depotOutRoutes from './routes/depotOutRoutes.js';
 import dashboardRoutes from './routes/dashboardRoutes.js';
 import searchRoutes from './routes/searchRoutes.js';
+import blRoutes from './routes/blRoutes.js';
 import { notFound, errorHandler } from './middleware/errorHandler.js';
 
 export function createApp() {
@@ -58,6 +59,7 @@ export function createApp() {
   app.use('/api/depot-out', depotOutRoutes);
   app.use('/api/dashboard', dashboardRoutes);
   app.use('/api/search', searchRoutes);
+  app.use('/api/bl', blRoutes);
 
   app.use(notFound);
   app.use(errorHandler);

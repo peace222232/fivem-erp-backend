@@ -290,13 +290,33 @@ export const bookingOptions = asyncHandler(async (_req, res) => {
   res.json({ ports, agents, clients, people, vessels, carriers, depots, stock });
 });
 
+/**
+ * GET /api/bookings/filter-options — the Booking Parties and ports that appear on at least one booking,
+ * for the dropdowns above the booking list.
+ */
+export const bookingFilterOptions = asyncHandler(async (_req, res) => {
+  const [partyIds, polIds, podIds] = await Promise.all([
+    Booking.distinct('bookingParty'),
+    Booking.distinct('portOfLoading.place'),
+    Booking.distinct('portOfDestination.place'),
+  ]);
+  const clean = (ids) => ids.filter(Boolean);
+  const [parties, pols, pods] = await Promise.all([
+    Client.find({ _id: { $in: clean(partyIds) } }).select('partyCode partyName').sort({ partyName: 1 }).collation(COLLATION).lean(),
+    Port.find({ _id: { $in: clean(polIds) } }).select('code name').sort({ name: 1 }).collation(COLLATION).lean(),
+    Port.find({ _id: { $in: clean(podIds) } }).select('code name').sort({ name: 1 }).collation(COLLATION).lean(),
+  ]);
+  res.json({ parties, pols, pods });
+});
+
 /** POST /api/bookings/generate-ref — GENERATE REF. */
 export const generateRef = asyncHandler(async (_req, res) => {
   res.json({ refNo: await freeRefNo() });
 });
 
 /**
- * GET /api/bookings?from=&to=&search=&status=&page=&limit=
+ * GET /api/bookings?from=&to=&search=&status=&party=&pol=&pod=&page=&limit=
+ * party, pol and pod are ids (Booking Party, Port of Loading, Port of Destination).
  * Search matches Booking No, Ref No, DO No, Portnet Ref, Attention, Voyage, Booking Party and Vessel.
  * all=1 returns every match (up to 5,000) with every field filled in, for Excel.
  */
@@ -310,6 +330,17 @@ export const listBookings = asyncHandler(async (req, res) => {
   const to = toDate(req.query.to, 'To Date');
   if (from || to) {
     and.push({ bookingDate: { ...(from ? { $gte: from } : {}), ...(to ? { $lte: to } : {}) } });
+  }
+  // Booking Party, Port of Loading and Port of Destination dropdowns on the booking list.
+  for (const [key, field, label] of [
+    ['party', 'bookingParty', 'Booking Party'],
+    ['pol', 'portOfLoading.place', 'Port of Loading'],
+    ['pod', 'portOfDestination.place', 'Port of Destination'],
+  ]) {
+    const id = req.query[key] ? String(req.query[key]) : '';
+    if (!id) continue;
+    if (!mongoose.isValidObjectId(id)) throw new AppError(`${label} filter is not valid`);
+    and.push({ [field]: new mongoose.Types.ObjectId(id) });
   }
   // ids=a,b,c: only these bookings (the ticked rows, for Excel).
   if (req.query.ids) {

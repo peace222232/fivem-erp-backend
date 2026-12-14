@@ -421,9 +421,11 @@ export const getBookingOverview = asyncHandler(async (req, res) => {
   if (!booking) throw new AppError('Booking not found', 404);
 
   const containers = await Container.find({ booking: booking._id, status: 'Depot Out' })
-    .select('containerNo size containerType bookingLine outDate portDoNo outBy depot updatedAt')
+    .select('containerNo size containerType bookingLine outDate portDoNo outBy depot updatedAt portInDate portInBy sailDate sailBy sailVoyage')
     .populate([
       { path: 'outBy', select: 'name' },
+      { path: 'portInBy', select: 'name' },
+      { path: 'sailBy', select: 'name' },
       { path: 'depot', select: 'name' },
     ])
     .sort({ outDate: 1, containerNo: 1 })

@@ -355,9 +355,11 @@ export const getBl = asyncHandler(async (req, res) => {
   if (!bl) throw new AppError('BL not found', 404);
   const booking = await Booking.findById(bl.booking).populate(BOOKING_POPULATE).lean();
   const lines = booking ? lineNo(booking) : new Map();
-  const blLines = [...new Set(
-    (await Container.find({ _id: { $in: bl.containers.map((c) => c.container) } }).select('bookingLine').lean()).map((c) => String(c.bookingLine))
-  )].map((id) => lines.get(id)).filter(Boolean);
+  const boxes = await Container.find({ _id: { $in: bl.containers.map((c) => c.container) } }).select('bookingLine sailDate').lean();
+  const blLines = [...new Set(boxes.map((c) => String(c.bookingLine)))].map((id) => lines.get(id)).filter(Boolean);
+  // Export → Vessel Sailing: how many of this BL's containers have sailed, and the last sail date.
+  const sailedDates = boxes.map((c) => c.sailDate).filter(Boolean).sort((a, b) => a - b);
+  const sailing = { total: boxes.length, sailed: sailedDates.length, date: sailedDates.at(-1) || null };
   res.json({
     ...bl,
     booking: booking && {
@@ -371,6 +373,7 @@ export const getBl = asyncHandler(async (req, res) => {
     },
     vesselVoyage: [...new Set(blLines.map(vesselOf).filter(Boolean))].join(', '),
     cargoType: [...new Set(blLines.map((l) => l.containerStatus).filter(Boolean))].join(' / '),
+    sailing,
   });
 });
 

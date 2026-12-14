@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import Container, { CONTAINER_STOCK_STATUSES } from '../models/Container.js';
+import Container, { CONTAINER_STAGES, stageFilter } from '../models/Container.js';
 import Depot from '../models/Depot.js';
 import { asyncHandler, AppError } from '../middleware/asyncHandler.js';
 import { toDate } from '../utils/dates.js';
@@ -58,7 +58,7 @@ async function checkDepot(depotId) {
 
 /**
  * GET /api/containers?search=&depot=&location=&size=&type=&status=&page=&limit=
- * Also returns how many of the matching containers are Available / Depot Out (ignoring the status filter).
+ * Also returns how many of the matching containers are at each stage (ignoring the status filter).
  */
 export const listContainers = asyncHandler(async (req, res) => {
   const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
@@ -72,7 +72,8 @@ export const listContainers = asyncHandler(async (req, res) => {
   }
   if (req.query.size) filter.size = String(req.query.size);
   if (req.query.type) filter.containerType = String(req.query.type);
-  const withStatus = CONTAINER_STOCK_STATUSES.includes(req.query.status) ? { ...filter, status: req.query.status } : filter;
+  // status here is the stage the screens show: Available, Depot Out, Port In or Sailed.
+  const withStatus = CONTAINER_STAGES.includes(req.query.status) ? { ...filter, ...stageFilter(req.query.status) } : filter;
 
   const [data, total, counts] = await Promise.all([
     Container.find(withStatus)
@@ -82,7 +83,21 @@ export const listContainers = asyncHandler(async (req, res) => {
       .populate(POPULATE)
       .lean(),
     Container.countDocuments(withStatus),
-    Container.aggregate([{ $match: filter }, { $group: { _id: '$status', n: { $sum: 1 } } }]),
+    Container.aggregate([
+      { $match: filter },
+      {
+        $group: {
+          _id: {
+            $cond: [
+              { $ne: ['$status', 'Depot Out'] },
+              '$status',
+              { $cond: [{ $ne: [{ $ifNull: ['$sailDate', null] }, null] }, 'Sailed', { $cond: [{ $ne: [{ $ifNull: ['$portInDate', null] }, null] }, 'Port In', 'Depot Out'] }] },
+            ],
+          },
+          n: { $sum: 1 },
+        },
+      },
+    ]),
   ]);
   const count = (s) => counts.find((c) => c._id === s)?.n || 0;
   res.json({
@@ -91,7 +106,7 @@ export const listContainers = asyncHandler(async (req, res) => {
     page,
     limit,
     pages: Math.max(Math.ceil(total / limit), 1),
-    counts: { available: count('Available'), depotOut: count('Depot Out') },
+    counts: { available: count('Available'), depotOut: count('Depot Out'), portIn: count('Port In'), sailed: count('Sailed') },
   });
 });
 

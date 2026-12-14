@@ -5,6 +5,18 @@ import { containerNoProblem } from '../utils/validators.js';
 const { ObjectId } = mongoose.Schema.Types;
 
 export const CONTAINER_STOCK_STATUSES = ['Available', 'Depot Out'];
+// What the screens show. Port In and Sailed are steps after Depot Out: the status stays Depot Out (the container
+// still belongs to its booking) and the dates below say how far it has gone.
+export const CONTAINER_STAGES = ['Available', 'Depot Out', 'Port In', 'Sailed'];
+export const containerStage = (c) => (c.status !== 'Depot Out' ? c.status : c.sailDate ? 'Sailed' : c.portInDate ? 'Port In' : 'Depot Out');
+/** Mongo filter for one stage. */
+export const stageFilter = (stage) =>
+  ({
+    Available: { status: 'Available' },
+    'Depot Out': { status: 'Depot Out', portInDate: null },
+    'Port In': { status: 'Depot Out', portInDate: { $ne: null }, sailDate: null },
+    Sailed: { status: 'Depot Out', sailDate: { $ne: null } },
+  })[stage];
 export const CONTAINER_LINE = BL_PREFIX_LINE; // every container is FIVEM's own
 
 // Container Master: FIVEM's own containers and where each one is.
@@ -37,6 +49,14 @@ const containerSchema = new mongoose.Schema(
     outDate: { type: Date, default: null },
     portDoNo: { type: String, trim: true, maxlength: 30, default: '' },
     outBy: { type: ObjectId, ref: 'User', default: null },
+    // Export → Container Port IN: the day it reached the port.
+    portInDate: { type: Date, default: null },
+    portInBy: { type: ObjectId, ref: 'User', default: null },
+    // Export → Vessel Sailing: the day it sailed, and on which vessel and voyage (kept even if the booking changes later).
+    sailDate: { type: Date, default: null },
+    sailBy: { type: ObjectId, ref: 'User', default: null },
+    sailVessel: { type: ObjectId, ref: 'Vessel', default: null },
+    sailVoyage: { type: String, trim: true, default: '' },
 
     createdBy: { type: ObjectId, ref: 'User' },
     updatedBy: { type: ObjectId, ref: 'User' },
@@ -47,5 +67,6 @@ const containerSchema = new mongoose.Schema(
 // Finding available stock by depot, size and type; and the containers out for a booking.
 containerSchema.index({ status: 1, depot: 1, size: 1, containerType: 1 });
 containerSchema.index({ booking: 1, bookingLine: 1 });
+containerSchema.index({ status: 1, portInDate: 1, sailDate: 1 });
 
 export default mongoose.model('Container', containerSchema);

@@ -10,3 +10,11 @@ export function toDate(v, label) {
   if (Number.isNaN(d.getTime()) || (m && d.getUTCDate() !== +m[3])) throw new AppError(`${label} is not a valid date`);
   return d;
 }
+
+/** Today's date in India, as midnight UTC like toDate() stores dates. */
+export function todayIndia() {
+  return toDate(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date()), 'Today');
+}
+
+/** dd-mm-yyyy of a stored date, for messages. */
+export const fmtDay = (d) => (d ? new Date(d).toISOString().slice(0, 10).split('-').reverse().join('-') : '');

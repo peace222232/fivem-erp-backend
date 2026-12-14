@@ -3,12 +3,12 @@ import Booking from '../models/Booking.js';
 import Container from '../models/Container.js';
 import BillOfLading from '../models/BillOfLading.js';
 import { asyncHandler, AppError } from '../middleware/asyncHandler.js';
-import { toDate } from '../utils/dates.js';
+import { toDate, fmtDay } from '../utils/dates.js';
 
 // Export → Container Depot Out: take FIVEM's empty containers out of the depot for a booking line.
 
 const LEG_KEYS = ['inlandFrom', 'portOfLoading', 'transhipment1', 'transhipment2', 'transhipment3', 'portOfDestination', 'inlandTo'];
-const CONTAINER_FIELDS = 'containerNo size containerType depot line inDate outDate portDoNo booking bookingLine status';
+const CONTAINER_FIELDS = 'containerNo size containerType depot line inDate outDate portDoNo booking bookingLine status portInDate sailDate';
 
 const ids = (list, label) => {
   if (!Array.isArray(list) || !list.length) throw new AppError(`Choose at least one container to ${label}`);
@@ -135,6 +135,14 @@ export const takeOut = asyncHandler(async (req, res) => {
 export const putBack = asyncHandler(async (req, res) => {
   const booking = await findBooking(req.params.bookingId);
   const chosen = ids(req.body.containers, 'put back');
+  // A container that reached the port must have its Port In undone first (Export → Container Port IN, Admin).
+  const atPort = await Container.find({ _id: { $in: chosen }, portInDate: { $ne: null } }).select('containerNo portInDate').lean();
+  if (atPort.length) {
+    throw new AppError(
+      `${atPort.map((c) => `${c.containerNo} was ported in on ${fmtDay(c.portInDate)}`).join(', ')}. An Admin must undo its Port In on Container Port IN before it can be put back.`,
+      409
+    );
+  }
   // A container on a Bill of Lading must come off the BL first (Bill of Lading → Split or Merge BL).
   const onBl = await BillOfLading.find({ 'containers.container': { $in: chosen } }).select('blNo containers.container containers.containerNo').lean();
   if (onBl.length) {
@@ -146,7 +154,10 @@ export const putBack = asyncHandler(async (req, res) => {
   const { modifiedCount } = await Container.updateMany(
     { _id: { $in: chosen }, booking: booking._id, status: 'Depot Out' },
     {
-      $set: { status: 'Available', booking: null, bookingLine: null, outDate: null, portDoNo: '', outBy: null, updatedBy: req.user._id },
+      $set: {
+        status: 'Available', booking: null, bookingLine: null, outDate: null, portDoNo: '', outBy: null,
+        portInDate: null, portInBy: null, sailDate: null, sailBy: null, sailVessel: null, sailVoyage: '', updatedBy: req.user._id,
+      },
     }
   );
   if (!modifiedCount) throw new AppError('None of the chosen containers are out for this booking. Press Refresh.', 409);

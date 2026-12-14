@@ -18,6 +18,8 @@ import depotOutRoutes from './routes/depotOutRoutes.js';
 import dashboardRoutes from './routes/dashboardRoutes.js';
 import searchRoutes from './routes/searchRoutes.js';
 import blRoutes from './routes/blRoutes.js';
+import portInRoutes from './routes/portInRoutes.js';
+import vesselSailingRoutes from './routes/vesselSailingRoutes.js';
 import { notFound, errorHandler } from './middleware/errorHandler.js';
 
 export function createApp() {
@@ -60,6 +62,8 @@ export function createApp() {
   app.use('/api/dashboard', dashboardRoutes);
   app.use('/api/search', searchRoutes);
   app.use('/api/bl', blRoutes);
+  app.use('/api/port-in', portInRoutes);
+  app.use('/api/vessel-sailing', vesselSailingRoutes);
 
   app.use(notFound);
   app.use(errorHandler);

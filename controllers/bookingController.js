@@ -12,6 +12,7 @@ import Container from '../models/Container.js';
 import BillOfLading from '../models/BillOfLading.js';
 import { asyncHandler, AppError } from '../middleware/asyncHandler.js';
 import { blank, toDate } from '../utils/dates.js';
+import { bookingSteps } from '../utils/bookingSteps.js';
 
 const COLLATION = { locale: 'en', numericOrdering: true };
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -416,6 +417,7 @@ export const getBookingOverview = asyncHandler(async (req, res) => {
       ...FULL_POPULATE,
       { path: 'createdBy', select: 'name' },
       { path: 'updatedBy', select: 'name' },
+      { path: 'croIssuedBy', select: 'name' },
     ])
     .lean();
   if (!booking) throw new AppError('Booking not found', 404);
@@ -436,11 +438,28 @@ export const getBookingOverview = asyncHandler(async (req, res) => {
   const lines = booking.lines.map((l, i) => ({ ...l, no: i + 1, outCount: outByLine[String(l._id)] || 0 }));
 
   const bls = await BillOfLading.find({ booking: booking._id })
-    .select('blNo actBlNo blType blStatus holdStatus containers.containerNo createdAt')
+    .select('blNo actBlNo blType blStatus holdStatus containers.containerNo createdAt createdBy finalAt finalBy')
+    .populate([{ path: 'createdBy', select: 'name' }, { path: 'finalBy', select: 'name' }])
     .sort({ createdAt: 1 })
     .lean();
 
-  res.json({ ...booking, lines, containers, bls });
+  const { steps, invoices } = await bookingSteps(booking, containers, bls);
+  res.json({ ...booking, lines, containers, bls, steps, invoices });
+});
+
+/**
+ * POST /api/bookings/cro-issued { ids } — the CRO (DO) PDF of these bookings was downloaded. Saves the first
+ * time and who did it ("DO (CRO) issued" on Booking 360); later downloads change nothing.
+ */
+export const markCroIssued = asyncHandler(async (req, res) => {
+  const ids = [...new Set((Array.isArray(req.body?.ids) ? req.body.ids : []).map(String))].filter((id) => mongoose.isValidObjectId(id));
+  if (!ids.length) throw new AppError('No booking given');
+  const r = await Booking.updateMany(
+    { _id: { $in: ids }, croIssuedAt: null },
+    { $set: { croIssuedAt: new Date(), croIssuedBy: req.user._id } },
+    { timestamps: false }
+  );
+  res.json({ marked: r.modifiedCount });
 });
 
 export const createBooking = asyncHandler(async (req, res) => {

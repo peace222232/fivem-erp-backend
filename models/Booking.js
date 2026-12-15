@@ -141,6 +141,9 @@ const bookingSchema = new mongoose.Schema(
     status: { type: String, enum: { values: BOOKING_STATUSES, message: 'Unknown booking status' }, default: 'Pending' },
     statusRemarks: text(500),
     srrNote: text(2000), // internal note for the destination office; never emailed
+    // First time the CRO (DO) PDF was downloaded, and by whom: the "DO (CRO) issued" step of Booking 360.
+    croIssuedAt: { type: Date, default: null },
+    croIssuedBy: { type: ObjectId, ref: 'User', default: null },
     createdBy: { type: ObjectId, ref: 'User' },
     updatedBy: { type: ObjectId, ref: 'User' },
   },

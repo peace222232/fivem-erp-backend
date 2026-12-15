@@ -450,6 +450,14 @@ export const updateBl = asyncHandler(async (req, res) => {
     const pay = await blPaymentStatus(bl._id);
     if (!pay.ok) throw new AppError(`BL ${bl.blNo} cannot be made ${bl.blType}. ${pay.message}`, 409);
   }
+  // Booking 360's "Final BL issued": when it first left DRAFT, and who did it.
+  if (bl.blType === 'DRAFT') {
+    bl.finalAt = null;
+    bl.finalBy = null;
+  } else if (wasType === 'DRAFT') {
+    bl.finalAt = new Date();
+    bl.finalBy = req.user._id;
+  }
   if (b.blDate !== undefined) bl.blDate = toDate(b.blDate, 'Date');
   if (b.dateOfIssue !== undefined) bl.dateOfIssue = toDate(b.dateOfIssue, 'Date of Issue');
   if (b.noOfOriginals !== undefined) bl.noOfOriginals = blank(b.noOfOriginals) ? 3 : Number(b.noOfOriginals);

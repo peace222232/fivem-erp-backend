@@ -90,6 +90,10 @@ const billOfLadingSchema = new mongoose.Schema(
     placeOfIssue: text(100),
     dateOfIssue: { type: Date, default: null },
 
+    // When the BL first left DRAFT (RFS or SOB) and who did it: the "Final BL issued" step of Booking 360.
+    // Empty for BLs made final before this was recorded, and cleared if the BL goes back to DRAFT.
+    finalAt: { type: Date, default: null },
+    finalBy: { type: ObjectId, ref: 'User', default: null },
     createdBy: { type: ObjectId, ref: 'User' },
     updatedBy: { type: ObjectId, ref: 'User' },
   },

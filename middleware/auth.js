@@ -16,6 +16,9 @@ export const protect = asyncHandler(async (req, _res, next) => {
 
   const user = await User.findById(payload.id);
   if (!user || !user.isActive) throw new AppError('User no longer has access', 401);
+  if (user.passwordChangedAt && payload.iat * 1000 < user.passwordChangedAt.getTime()) {
+    throw new AppError('Your password was changed, please log in again', 401);
+  }
   req.user = user;
   next();
 });

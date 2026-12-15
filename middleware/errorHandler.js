@@ -12,6 +12,8 @@ const FIELD_LABELS = {
   carrierCode: 'Carrier Code',
   containerNo: 'Container No',
   email: 'Email',
+  code: 'Code',
+  description: 'Description',
 };
 
 export function notFound(req, _res, next) {

@@ -75,7 +75,17 @@ const billOfLadingSchema = new mongoose.Schema(
       validate: { validator: Number.isInteger, message: 'No. of BLs must be a whole number' },
     },
     freightPayableAt: text(100),
+    // No longer typed: the BL prints the DO's Import Line Detn. instead (see doTerms). Kept for old BLs.
     freeDaysAtPod: text(60),
+    // The DO's Paymode and Import Line Detn. as they were when the BL became SOB. Before SOB the BL follows the DO;
+    // after, only Admin can take them from the DO again.
+    doTerms: {
+      type: new mongoose.Schema(
+        { paymode: { type: String, default: '' }, freeDays: { type: Number, default: 0 }, lockedAt: { type: Date, default: null } },
+        { _id: false }
+      ),
+      default: null,
+    },
     freightAmount: text(100),
     placeOfIssue: text(100),
     dateOfIssue: { type: Date, default: null },

@@ -18,6 +18,26 @@ const BOOKING_POPULATE = [
   { path: 'lines.vessel', select: 'vesselCode vesselName' },
 ];
 
+/* ---------- From the DO: freight term and free days at destination ---------- */
+
+/** The DO's Paymode (Prepaid / Collect) and Import Line Detn. (free days at destination, 0 when blank). */
+const doTermsOf = (booking) => ({ paymode: booking?.paymode || 'Prepaid', freeDays: booking?.importLineDetention ?? 0 });
+
+/**
+ * What the BL shows and prints: the DO's values, or for an SOB BL the values locked when it became SOB.
+ * fromDo is the DO now, so the page can tell Admin when the DO changed after the lock.
+ */
+function blDoTerms(bl, booking) {
+  const fromDo = doTermsOf(booking);
+  const locked = bl.blType === 'SOB' && bl.doTerms?.lockedAt ? bl.doTerms : null;
+  return {
+    paymode: locked ? locked.paymode : fromDo.paymode,
+    freeDays: locked ? locked.freeDays : fromDo.freeDays,
+    lockedAt: locked ? locked.lockedAt : null,
+    fromDo,
+  };
+}
+
 /* ---------- BL number: FVM/<POL>/<MMYY>/<running no> ---------- */
 
 /** INNSA → NSA (a UN/LOCODE without its country). Any other code is used whole, letters and digits only. */
@@ -374,6 +394,7 @@ export const getBl = asyncHandler(async (req, res) => {
     vesselVoyage: [...new Set(blLines.map(vesselOf).filter(Boolean))].join(', '),
     cargoType: [...new Set(blLines.map((l) => l.containerStatus).filter(Boolean))].join(' / '),
     sailing,
+    doTerms: blDoTerms(bl, booking),
   });
 });
 
@@ -381,7 +402,7 @@ const TEXT_FIELDS = [
   'shipper', 'shipperAddress', 'consignee', 'consigneeAddress', 'consigneeEmail', 'notify', 'notifyEmail',
   'placeOfAcceptance', 'portOfLoading', 'placeOfDischarge', 'portOfDelivery', 'modeOfTransport', 'route',
   'marksNos', 'descriptionOfGoods', 'packages', 'measurement', 'netWeight', 'grossWeight',
-  'freightPayableAt', 'freeDaysAtPod', 'freightAmount', 'placeOfIssue', 'holdNote', 'actBlNo',
+  'freightPayableAt', 'freightAmount', 'placeOfIssue', 'holdNote', 'actBlNo',
 ];
 const CHOICES = { blType: BL_TYPES, blStatus: BL_STATUSES, holdStatus: HOLD_STATUSES };
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -426,7 +447,11 @@ export const updateBl = asyncHandler(async (req, res) => {
       for (const k of NUM_FIELDS) c[k] = num(n[k], `${c.containerNo} ${k.replace(/([A-Z])/g, ' $1').toLowerCase()}`);
     }
   }
+  // An SOB BL keeps the DO's freight term and free days as they are now; Admin can take them again (refreshDoTerms).
+  const booking = await Booking.findById(bl.booking).select('paymode importLineDetention').lean();
+  if (bl.blType !== 'SOB') bl.doTerms = null;
+  else if (!bl.doTerms?.lockedAt || b.refreshDoTerms === true) bl.doTerms = { ...doTermsOf(booking), lockedAt: new Date() };
   bl.updatedBy = req.user._id;
   await bl.save();
-  res.json({ message: `BL ${bl.blNo} saved`, bl });
+  res.json({ message: `BL ${bl.blNo} saved`, bl: { ...bl.toObject(), doTerms: blDoTerms(bl, booking) } });
 });

@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
-import ExportInvoice, { PAY_TYPES } from '../models/ExportInvoice.js';
+import ExportInvoice, { PAY_TYPES, PAY_CURRENCIES, OUR_BANKS } from '../models/ExportInvoice.js';
+import Agent from '../models/Agent.js';
 import BillOfLading from '../models/BillOfLading.js';
 import Booking from '../models/Booking.js';
 import Container from '../models/Container.js';
@@ -22,6 +23,7 @@ const WHO = [
   { path: 'updatedBy', select: 'name' },
   { path: 'creditBy', select: 'name' },
   { path: 'payments.createdBy', select: 'name' },
+  { path: 'payments.approvedBy', select: 'name' },
 ];
 const BOOKING_POPULATE = [
   { path: 'bookingParty' },
@@ -123,8 +125,10 @@ function recalc(inv, { clearManual = false } = {}) {
     const plain = typeof l.toObject === 'function' ? l.toObject() : l;
     return calcLine(clearManual ? { ...plain, gstManual: false } : plain, inv.gstType);
   });
-  const paid = round2((inv.payments || []).reduce((s, p) => s + p.amount, 0));
-  const tds = round2((inv.payments || []).reduce((s, p) => s + p.tds, 0));
+  // Only payments Accounts has checked and approved count.
+  const ok = (inv.payments || []).filter((p) => p.status === 'APPROVED');
+  const paid = round2(ok.reduce((s, p) => s + p.amount, 0));
+  const tds = round2(ok.reduce((s, p) => s + p.tds, 0));
   Object.assign(inv, calcTotals(inv.lines, paid, tds));
 }
 
@@ -444,7 +448,7 @@ export const deleteInvoice = asyncHandler(async (req, res) => {
 });
 
 
-/* ---------- credit and payments (Accounts or Admin) ---------- */
+/* ---------- credit (Accounts or Admin) and payments (anyone enters, Accounts or Admin approve) ---------- */
 
 const needApproved = (inv) => {
   if (!inv.checked) throw new AppError(`Invoice ${inv.invAct} is not approved yet (Checker N). Approve it first.`, 409);
@@ -474,10 +478,24 @@ export const setCredit = asyncHandler(async (req, res) => {
 });
 
 const cleanText = (v, max) => String(v ?? '').trim().toUpperCase().slice(0, max);
+const canCheck = (user) => user.role === 'Admin' || user.role === 'Accounts';
+
+/** GET /payment-options: the lists in the payment window (FIVEM's bank accounts, branches). */
+export const paymentOptions = asyncHandler(async (_req, res) => {
+  const agents = await Agent.find().select('agentCode agentName').sort({ agentCode: 1 }).lean();
+  res.json({
+    banks: OUR_BANKS,
+    branches: agents.map((a) => ({ code: a.agentCode, name: a.agentName })),
+    currencies: PAY_CURRENCIES,
+    payTypes: PAY_TYPES,
+  });
+});
 
 /**
- * POST /:id/payments { payDate, payType, amount, tds, chequeNo, chequeDate, bankName, refNo, remarks }
- * Payment + TDS cannot be more than the balance. Each payment gets a Voc No running per financial year.
+ * POST /:id/payments — anyone enters a payment; it waits for Accounts / Admin to approve it.
+ * Body: { payDate, payType, currency, fxRate, amount, tds, chequeNo, chequeDate, bankName, accountNo,
+ *         bankBranch, bankInfo, otherBranch, remarks }. amount / tds are in the chosen currency.
+ * Approved + waiting payments cannot add up to more than the invoice.
  */
 export const addPayment = asyncHandler(async (req, res) => {
   const inv = await findOr404(req.params.id);
@@ -486,27 +504,61 @@ export const addPayment = asyncHandler(async (req, res) => {
   const payDate = toDate(b.payDate, 'Payment Date') || todayIndia();
   if (payDate > todayIndia()) throw new AppError('Payment Date cannot be in the future');
   if (!PAY_TYPES.includes(b.payType)) throw new AppError(`Payment Type must be ${PAY_TYPES.join(', ')}`);
-  const amount = num(b.amount, 'Amount', { dp: 2 });
-  const tds = num(b.tds, 'TDS', { dp: 2 });
-  if (amount + tds <= 0) throw new AppError('Enter the Amount or the TDS');
-  if (round2(amount + tds) > round2(inv.balanceAmount)) {
-    throw new AppError(`Amount + TDS (${round2(amount + tds)}) is more than the balance of ${round2(inv.balanceAmount)}`);
+  const currency = b.currency || 'INR';
+  if (!PAY_CURRENCIES.includes(currency)) throw new AppError('Currency must be INR or USD');
+  const fxRate = currency === 'USD' ? num(b.fxRate, 'EX.Rate', { max: 1000, dp: 4 }) : 1;
+  if (!fxRate) throw new AppError('Enter the EX.Rate for a USD payment');
+  const amountFc = num(b.amount, 'Payment Amount', { dp: 2 });
+  const tdsFc = num(b.tds, 'TDS Amount', { dp: 2 });
+  if (amountFc + tdsFc <= 0) throw new AppError('Enter the Payment Amount or the TDS Amount');
+  const amount = round2(amountFc * fxRate);
+  const tds = round2(tdsFc * fxRate);
+
+  const entered = round2(inv.payments.reduce((s, p) => s + p.amount + p.tds, 0));
+  const room = round2(inv.actualTotal - entered);
+  if (round2(amount + tds) > room) {
+    const waiting = inv.payments.some((p) => p.status === 'PENDING') ? ' (counting payments waiting for check)' : '';
+    throw new AppError(`Payment + TDS (₹${round2(amount + tds)}) is more than what is left to pay: ₹${room}${waiting}`);
   }
-  const p = { payDate, payType: b.payType, amount, tds, remarks: String(b.remarks ?? '').trim().slice(0, 200), createdBy: req.user._id };
-  // A TDS-only entry (Amount 0) moves no money, so it needs no cheque or reference.
-  if (amount === 0) {
-    p.refNo = cleanText(b.refNo, 40);
-  } else if (b.payType === 'CHEQUE') {
-    p.chequeNo = cleanText(b.chequeNo, 20);
-    p.chequeDate = toDate(b.chequeDate, 'Cheque Date');
-    p.bankName = cleanText(b.bankName, 80);
-    if (!/^\d{6}$/.test(p.chequeNo)) throw new AppError('Cheque No must be 6 digits');
-    if (!p.chequeDate) throw new AppError('Enter the Cheque Date');
-    if (!p.bankName) throw new AppError("Enter the client's bank name");
-  } else if (b.payType !== 'CASH') {
-    p.refNo = cleanText(b.refNo, 40);
-    if (!/^[A-Z0-9/-]{4,40}$/.test(p.refNo)) throw new AppError(`Enter the ${b.payType === 'UPI' ? 'UPI reference' : 'UTR / reference'} no (letters and digits)`);
+
+  const bankInfo = cleanText(b.bankInfo, 40);
+  if (bankInfo && !OUR_BANKS.some((x) => x.code === bankInfo)) throw new AppError('Choose a Bank Info from the list');
+  const otherBranch = cleanText(b.otherBranch, 12);
+  if (otherBranch && !(await Agent.exists({ agentCode: otherBranch }))) throw new AppError('Choose an Other Branch from the list');
+
+  const p = {
+    payDate,
+    payType: b.payType,
+    currency,
+    fxRate,
+    amountFc,
+    tdsFc,
+    amount,
+    tds,
+    chequeNo: cleanText(b.chequeNo, 40),
+    bankName: cleanText(b.bankName, 80),
+    accountNo: cleanText(b.accountNo, 30),
+    bankBranch: cleanText(b.bankBranch, 80),
+    bankInfo,
+    otherBranch,
+    remarks: String(b.remarks ?? '').trim().slice(0, 200),
+    status: 'PENDING',
+    createdBy: req.user._id,
+  };
+  // A TDS-only entry moves no money, so it needs no cheque or reference.
+  if (amountFc > 0) {
+    if (b.payType === 'CHEQUE') {
+      p.chequeDate = toDate(b.chequeDate, 'Cheque Date');
+      if (!/^\d{6}$/.test(p.chequeNo)) throw new AppError('Cheque No must be 6 digits');
+      if (!p.bankName) throw new AppError("Enter the client's Bank Name");
+    } else if (b.payType !== 'CASH') {
+      if (!/^[A-Z0-9/-]{4,40}$/.test(p.chequeNo)) {
+        throw new AppError(`Enter the ${b.payType === 'UPI' ? 'UPI reference' : 'UTR / reference'} no in the Cheque No box (letters and digits)`);
+      }
+    }
   }
+  if (p.accountNo && !/^[A-Z0-9-]{4,30}$/.test(p.accountNo)) throw new AppError('A/c No may only use letters and digits');
+
   const fy = financialYear(payDate);
   const { seq } = await Counter.findOneAndUpdate({ _id: `invoicePayment:${fy}` }, { $inc: { seq: 1 } }, { new: true, upsert: true });
   p.vocNo = `RCP/${fy}/${String(seq).padStart(4, '0')}`;
@@ -514,19 +566,56 @@ export const addPayment = asyncHandler(async (req, res) => {
   recalc(inv);
   inv.updatedBy = req.user._id;
   await inv.save();
-  const left = inv.balanceAmount > 0 ? ` Balance ${inv.balanceAmount.toFixed(2)}.` : ' Fully paid.';
-  res.status(201).json({ message: `Payment ${p.vocNo} saved for invoice ${inv.invAct}.${left}`, ...(await invoiceView(inv)) });
+  res.status(201).json({ message: `Payment ${p.vocNo} saved. It waits for Accounts to check and approve it.`, ...(await invoiceView(inv)) });
 });
 
-/** DELETE /:id/payments/:paymentId (Admin). The Voc No is not used again. */
-export const deletePayment = asyncHandler(async (req, res) => {
+const pickPayments = (inv, ids) => {
+  const list = [...new Set((Array.isArray(ids) ? ids : []).map(String))];
+  if (!list.length) throw new AppError('Tick the payments first');
+  return list.map((id) => {
+    const p = isId(id) && inv.payments.id(id);
+    if (!p) throw new AppError('A ticked payment was not found. Close the window and open it again.', 404);
+    return p;
+  });
+};
+
+/** POST /:id/payments/approve { ids } (Accounts or Admin): the payments were checked; now they count. */
+export const approvePayments = asyncHandler(async (req, res) => {
   const inv = await findOr404(req.params.id);
-  const p = inv.payments.id(req.params.paymentId);
-  if (!p) throw new AppError('Payment not found', 404);
-  const vocNo = p.vocNo;
-  p.deleteOne();
+  const chosen = pickPayments(inv, req.body?.ids);
+  const done = chosen.filter((p) => p.status === 'APPROVED');
+  if (done.length) throw new AppError(`${done.map((p) => p.vocNo).join(', ')} is already approved`, 409);
+  for (const p of chosen) {
+    p.status = 'APPROVED';
+    p.approvedBy = req.user._id;
+    p.approvedAt = new Date();
+  }
   recalc(inv);
   inv.updatedBy = req.user._id;
   await inv.save();
-  res.json({ message: `Payment ${vocNo} deleted from invoice ${inv.invAct}`, ...(await invoiceView(inv)) });
+  const left = inv.balanceAmount > 0 ? ` Balance ₹${inv.balanceAmount.toFixed(2)}.` : ' The invoice is fully paid.';
+  res.json({ message: `Approved ${chosen.map((p) => p.vocNo).join(', ')}.${left}`, ...(await invoiceView(inv)) });
+});
+
+/**
+ * POST /:id/payments/delete { ids }. A payment waiting for check may be deleted by whoever entered it or by
+ * Accounts / Admin; an approved one only by Admin. Voc Nos are not used again.
+ */
+export const deletePayments = asyncHandler(async (req, res) => {
+  const inv = await findOr404(req.params.id);
+  const chosen = pickPayments(inv, req.body?.ids);
+  for (const p of chosen) {
+    if (p.status === 'APPROVED' && req.user.role !== 'Admin') {
+      throw new AppError(`${p.vocNo} is approved. Only Admin can delete an approved payment.`, 403);
+    }
+    if (p.status === 'PENDING' && !canCheck(req.user) && String(p.createdBy) !== String(req.user._id)) {
+      throw new AppError(`${p.vocNo} was entered by someone else. Ask Accounts to delete it.`, 403);
+    }
+  }
+  const nos = chosen.map((p) => p.vocNo);
+  for (const p of chosen) p.deleteOne();
+  recalc(inv);
+  inv.updatedBy = req.user._id;
+  await inv.save();
+  res.json({ message: `Deleted ${nos.join(', ')}`, ...(await invoiceView(inv)) });
 });

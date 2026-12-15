@@ -6,6 +6,10 @@ const { ObjectId } = mongoose.Schema.Types;
 export const CREDIT_STATUSES = ['NO CREDIT', 'CREDIT'];
 export const GST_TYPES = ['CGST+SGST', 'IGST'];
 export const PAY_TYPES = ['CHEQUE', 'NEFT/RTGS', 'UPI', 'CASH'];
+export const PAY_CURRENCIES = ['INR', 'USD'];
+export const PAY_STATUSES = ['PENDING', 'APPROVED'];
+// FIVEM's own bank accounts, for "Bank Info" (which account received the money).
+export const OUR_BANKS = [{ code: 'ICICI-CHEMBUR', label: 'ICICI BANK – CHEMBUR BRANCH – A/C 109805003079' }];
 
 const text = (max = 100) => ({ type: String, trim: true, maxlength: max, default: '' });
 const money = { type: Number, default: 0 };
@@ -49,19 +53,36 @@ const lineSchema = new mongoose.Schema(
  * Checker: an Accounts or Admin user approves it (N → Y); any change to the charges puts it back to N,
  * and nobody can print it until it is Y.
  */
-/** One payment against the invoice. vocNo runs per financial year: RCP/2627/0001. */
+/**
+ * One payment against the invoice, as in TransVision's payment window. Anyone may enter it; it waits
+ * (PENDING) until Accounts or Admin checks and approves it, and only APPROVED payments reduce the balance.
+ * amount / tds are in rupees; a USD payment keeps what was typed (amountFc, tdsFc) and the rate used.
+ * vocNo runs per financial year: RCP/2627/0001.
+ */
 const paymentSchema = new mongoose.Schema(
   {
     vocNo: { type: String, required: true },
     payDate: { type: Date, required: true },
     payType: { type: String, enum: PAY_TYPES, required: true },
+    currency: { type: String, enum: PAY_CURRENCIES, default: 'INR' },
+    fxRate: { type: Number, default: 1 },
+    amountFc: money,
+    tdsFc: money,
     amount: money,
     tds: money,
-    chequeNo: text(20),
+    chequeNo: text(40), // cheque no, or the UTR / UPI reference for other payment types
     chequeDate: { type: Date, default: null },
-    bankName: text(80),
-    refNo: text(40), // UTR / UPI reference
+    bankName: text(80), // the client's bank
+    accountNo: text(30),
+    bankBranch: text(80),
+    refNo: text(40),
+    bankInfo: text(40), // which FIVEM bank account received it (code from OUR_BANKS)
+    otherBranch: text(12), // agent code of the branch that collected it, if not the invoice's branch
     remarks: text(200),
+    // Payments saved before the checking step existed were entered by Accounts, so they count as approved.
+    status: { type: String, enum: PAY_STATUSES, default: 'APPROVED' },
+    approvedBy: { type: ObjectId, ref: 'User', default: null },
+    approvedAt: { type: Date, default: null },
     createdBy: { type: ObjectId, ref: 'User' },
     createdAt: { type: Date, default: Date.now },
   },

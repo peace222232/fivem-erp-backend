@@ -4,12 +4,12 @@ const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN', { minimumFractio
 
 /**
  * May this BL be RFS / SOB? Every invoice of the BL must be approved (Checker Y) and either
- * fully paid (payments + TDS cover the Actual Total) or marked CREDIT. A BL with no invoice may not.
+ * fully paid (approved payments + TDS cover the Actual Total) or marked CREDIT. A BL with no invoice may not.
  * Returns { ok, message, invoices }; message says what is missing when ok is false.
  */
 export async function blPaymentStatus(blId) {
   const list = await ExportInvoice.find({ bl: blId })
-    .select('invAct checked credit creditDate actualTotal paymentAmount tdsAmount balanceAmount')
+    .select('invAct checked credit creditDate actualTotal paymentAmount tdsAmount balanceAmount payments.status')
     .sort({ createdAt: 1 })
     .lean();
   const invoices = list.map((i) => {
@@ -17,7 +17,11 @@ export async function blPaymentStatus(blId) {
     const clear = i.checked && (paid || i.credit === 'CREDIT');
     let pending = '';
     if (!i.checked) pending = `invoice ${i.invAct} is not approved yet (Checker N)`;
-    else if (!clear) pending = `invoice ${i.invAct} has a balance of ${inr(i.balanceAmount)}`;
+    else if (!clear) {
+      const waiting = (i.payments || []).filter((p) => p.status === 'PENDING').length;
+      pending = `invoice ${i.invAct} has a balance of ${inr(i.balanceAmount)}`;
+      if (waiting) pending += ` (${waiting} payment${waiting > 1 ? 's' : ''} waiting for Accounts to check)`;
+    }
     return { _id: i._id, invAct: i.invAct, checked: i.checked, credit: i.credit, creditDate: i.creditDate, actualTotal: i.actualTotal, balanceAmount: i.balanceAmount, paid, clear, pending };
   });
   if (!invoices.length) {
@@ -27,7 +31,7 @@ export async function blPaymentStatus(blId) {
   if (pending.length) {
     return {
       ok: false,
-      message: `Payment pending: ${pending.join('; ')}. Ask Accounts to approve it and enter the payment, or mark it CREDIT.`,
+      message: `Payment pending: ${pending.join('; ')}. Enter the payment and ask Accounts to approve it, or ask Accounts to mark the invoice CREDIT.`,
       invoices,
     };
   }

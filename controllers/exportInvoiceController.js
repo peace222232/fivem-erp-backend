@@ -148,6 +148,8 @@ const unapprove = (inv) => {
 /** The invoice with what the page needs: the charges to list, the BL's current groups, warnings. */
 async function invoiceView(inv) {
   const doc = await ExportInvoice.findById(inv._id).populate(WHO).lean();
+  // Invoices made before payments existed have no payments list saved.
+  doc.payments = doc.payments || [];
   const used = doc.lines.map((l) => l.charge);
   const [charges, bl] = await Promise.all([
     IncomeCharge.find({ $or: [{ isActive: true }, { _id: { $in: used } }] })
@@ -436,7 +438,8 @@ export const approveInvoice = asyncHandler(async (req, res) => {
 export const printInvoice = asyncHandler(async (req, res) => {
   const inv = await findOr404(req.params.id);
   if (!inv.checked) throw new AppError(`Invoice ${inv.invAct} is not approved yet (Checker N). Accounts must approve it before it can be printed.`, 403);
-  res.json({ invoice: await ExportInvoice.findById(inv._id).populate(WHO).lean() });
+  const doc = await ExportInvoice.findById(inv._id).populate(WHO).lean();
+  res.json({ invoice: { ...doc, payments: doc.payments || [] } });
 });
 
 /** DELETE /:id (Admin). The invoice number is not reused. */

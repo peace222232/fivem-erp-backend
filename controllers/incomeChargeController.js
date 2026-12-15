@@ -1,4 +1,5 @@
 import IncomeCharge from '../models/IncomeCharge.js';
+import ExportInvoice from '../models/ExportInvoice.js';
 import { asyncHandler, AppError } from '../middleware/asyncHandler.js';
 import { parseListQuery, pick } from '../utils/listQuery.js';
 import { blank } from '../utils/dates.js';
@@ -82,7 +83,9 @@ export const updateIncomeCharge = asyncHandler(async (req, res) => {
 export const deleteIncomeCharge = asyncHandler(async (req, res) => {
   const doc = await findOr404(req.params.id);
   if (doc.isOceanFreight) throw new AppError('The Ocean Freight charge cannot be deleted. Mark another charge as Ocean Freight first.');
-  // Once invoices exist (Part 2), a charge used on an invoice will only be switched off, not deleted.
+  if (await ExportInvoice.exists({ 'lines.charge': doc._id })) {
+    throw new AppError(`${doc.code} is used on invoices, so it cannot be deleted. Edit it and switch it off instead.`, 409);
+  }
   await doc.deleteOne();
   res.json({ message: `Charge ${doc.code} – ${doc.description} deleted` });
 });

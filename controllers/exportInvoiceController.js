@@ -1,0 +1,432 @@
+import mongoose from 'mongoose';
+import ExportInvoice from '../models/ExportInvoice.js';
+import BillOfLading from '../models/BillOfLading.js';
+import Booking from '../models/Booking.js';
+import Container from '../models/Container.js';
+import Vessel from '../models/Vessel.js';
+import IncomeCharge from '../models/IncomeCharge.js';
+import Counter from '../models/Counter.js';
+import { asyncHandler, AppError } from '../middleware/asyncHandler.js';
+import { blank, todayIndia } from '../utils/dates.js';
+import { calcLine, calcTotals, financialYear, yymm, blActOf } from '../utils/invoiceMath.js';
+import { rateOn } from './exchangeRateController.js';
+import { polPart } from './blController.js';
+
+// Bill Process → Export Invoice. One invoice per BL, made from the BL, its DO and the Income Master.
+
+export const COMPANY_STATE_CODE = '27'; // FIVEM is in Maharashtra: same state → CGST + SGST, else IGST
+
+const WHO = [
+  { path: 'checkedBy', select: 'name' },
+  { path: 'createdBy', select: 'name' },
+  { path: 'updatedBy', select: 'name' },
+];
+const BOOKING_POPULATE = [
+  { path: 'bookingParty' },
+  { path: 'portOfLoading.place', select: 'code name' },
+  { path: 'portOfLoading.agent', select: 'agentCode agentName' },
+  { path: 'portOfDestination.place', select: 'code name' },
+  { path: 'lines.vessel', select: 'vesselName' },
+];
+
+const isId = (v) => mongoose.isValidObjectId(v);
+const groupKey = (size, type) => `${size || ''}|${type || ''}`;
+
+/** Container size/type groups on a BL, e.g. [{ size: '20', containerType: 'GP', qty: 2 }]. */
+function blGroups(bl) {
+  const map = new Map();
+  for (const c of bl.containers || []) {
+    const k = groupKey(c.size, c.containerType);
+    const g = map.get(k) || { size: c.size || '', containerType: c.containerType || '', qty: 0 };
+    g.qty += 1;
+    map.set(k, g);
+  }
+  return [...map.values()].sort((a, b) => groupKey(a.size, a.containerType).localeCompare(groupKey(b.size, b.containerType)));
+}
+
+const joinAddress = (p) =>
+  [p.address, p.address1, p.address2, [p.city, p.pincode].filter(Boolean).join(' - '), p.state].map((s) => String(s || '').trim()).filter(Boolean).join(', ');
+
+/** The vessel and voyage of a BL: the booking line of its first container. */
+async function blVoyage(bl, booking) {
+  const first = bl.containers?.[0]?.container;
+  const c = first ? await Container.findById(first).select('bookingLine').lean() : null;
+  const line = booking.lines.find((l) => c && String(l._id) === String(c.bookingLine)) || booking.lines[0];
+  return line || null;
+}
+
+/** Everything an invoice copies from its BL, DO and client. */
+async function blContext(blId) {
+  const bl = await BillOfLading.findById(blId);
+  if (!bl) throw new AppError('BL not found', 404);
+  const booking = await Booking.findById(bl.booking).populate(BOOKING_POPULATE);
+  if (!booking) throw new AppError(`The DO of BL ${bl.blNo} was not found`, 404);
+  const line = await blVoyage(bl, booking);
+  const party = booking.bookingParty || {};
+  const stateCode = String(party.stateCode || '').trim() || String(party.gstNo || '').slice(0, 2);
+  const polCode = booking.portOfLoading?.place?.code || '';
+  const voyageLines = booking.lines.filter((l) => line && String(l.vessel?._id || l.vessel) === String(line.vessel?._id || line.vessel) && l.voyage === line.voyage);
+
+  return {
+    bl,
+    booking,
+    groups: blGroups(bl),
+    invPrefix: polPart(polCode),
+    // Freight per container from the DO, for each size/type on this voyage (Prepaid only).
+    freightFor: (size, type) => {
+      if (booking.paymode !== 'Prepaid') return null;
+      const l = voyageLines.find((x) => x.size === size && x.containerType === type) || null;
+      return l && l.freightPerCont > 0 ? { rate: l.freightPerCont, currency: l.currency === 'C' ? 'C' : '$' } : null;
+    },
+    snapshot: {
+      bl: bl._id,
+      booking: booking._id,
+      blNo: bl.blNo,
+      blAct: blActOf(bl.blNo),
+      bookingNo: booking.bookingNo,
+      doNo: booking.doNo || '',
+      issueDate: bl.dateOfIssue || bl.blDate || null,
+      branch: booking.portOfLoading?.agent?.agentCode || polPart(polCode),
+      party: party._id || null,
+      partyCode: party.partyCode || '',
+      partyName: party.partyName || '',
+      partyAddress: joinAddress(party),
+      partyGstin: party.gstNo || '',
+      partyState: party.state || '',
+      partyStateCode: stateCode,
+      shipper: bl.shipper || '',
+      shipperAddress: bl.shipperAddress || '',
+      vessel: line?.vessel?._id || line?.vessel || null,
+      vesselName: line?.vessel?.vesselName || '',
+      voyage: line?.voyage || '',
+      terminal: line?.gateOfPort || '',
+      pol: polCode,
+      pod: booking.portOfDestination?.place?.code || '',
+      polName: bl.portOfLoading || booking.portOfLoading?.place?.name || '',
+      podName: bl.placeOfDischarge || booking.portOfDestination?.place?.name || '',
+      fpodName: bl.portOfDelivery || booking.portOfDestination?.place?.name || '',
+      cargo: voyageLines.some((l) => l.commodity === 'Hazardous') ? 'HAZ' : 'NON HAZ',
+      packages: bl.packages || '',
+      grossWeight: bl.grossWeight || '',
+      measurement: bl.measurement || '',
+      containers: (bl.containers || []).map((c) => ({ containerNo: c.containerNo, size: c.size, containerType: c.containerType })),
+      gstType: stateCode && stateCode !== COMPANY_STATE_CODE ? 'IGST' : stateCode ? 'CGST+SGST' : 'IGST',
+    },
+  };
+}
+
+/** Recomputes every line (dropping hand-typed GST if `clearManual`) and the totals. */
+function recalc(inv, { clearManual = false } = {}) {
+  inv.lines = inv.lines.map((l) => {
+    const plain = typeof l.toObject === 'function' ? l.toObject() : l;
+    return calcLine(clearManual ? { ...plain, gstManual: false } : plain, inv.gstType);
+  });
+  Object.assign(inv, calcTotals(inv.lines, inv.paymentAmount, inv.tdsAmount));
+}
+
+const unapprove = (inv) => {
+  inv.checked = false;
+  inv.checkedBy = null;
+  inv.checkedAt = null;
+};
+
+/** The invoice with what the page needs: the charges to list, the BL's current groups, warnings. */
+async function invoiceView(inv) {
+  const doc = await ExportInvoice.findById(inv._id).populate(WHO).lean();
+  const used = doc.lines.map((l) => l.charge);
+  const [charges, bl] = await Promise.all([
+    IncomeCharge.find({ $or: [{ isActive: true }, { _id: { $in: used } }] })
+      .sort({ code: 1 })
+      .collation({ locale: 'en', numericOrdering: true })
+      .lean(),
+    BillOfLading.findById(doc.bl).select('blNo containers.containerNo containers.size containers.containerType').lean(),
+  ]);
+  const now = (bl?.containers || []).map((c) => `${c.containerNo}|${c.size}|${c.containerType}`).sort().join(',');
+  const then = doc.containers.map((c) => `${c.containerNo}|${c.size}|${c.containerType}`).sort().join(',');
+  const warnings = [];
+  if (!bl) warnings.push('The BL of this invoice no longer exists.');
+  else if (now !== then) warnings.push('The containers on the BL have changed since this invoice was made. Press "Update from BL".');
+  if (!doc.partyStateCode) warnings.push('The client has no State Code or GST No in Client Master, so IGST is used.');
+  return { invoice: doc, charges, groups: bl ? blGroups(bl) : [], warnings };
+}
+
+async function findOr404(id) {
+  if (!isId(id)) throw new AppError('Invoice not found', 404);
+  const inv = await ExportInvoice.findById(id);
+  if (!inv) throw new AppError('Invoice not found', 404);
+  return inv;
+}
+
+/* ---------- voyages and the BL list ---------- */
+
+/** GET /voyages: every vessel and voyage of a DO that has a BL. */
+export const invoiceVoyages = asyncHandler(async (_req, res) => {
+  const bookingIds = await BillOfLading.distinct('booking');
+  const bookings = await Booking.find({ _id: { $in: bookingIds } }).select('lines.vessel lines.voyage').lean();
+  const pairs = new Map();
+  for (const b of bookings) for (const l of b.lines) if (l.vessel && l.voyage) pairs.set(`${l.vessel}|${l.voyage}`, { vessel: String(l.vessel), voyage: l.voyage });
+  const vessels = await Vessel.find({ _id: { $in: [...new Set([...pairs.values()].map((p) => p.vessel))] } }).select('vesselName').lean();
+  const nameOf = new Map(vessels.map((v) => [String(v._id), v.vesselName]));
+  const data = [...pairs.values()]
+    .filter((p) => nameOf.has(p.vessel))
+    .map((p) => ({ ...p, vesselName: nameOf.get(p.vessel) }))
+    .sort((a, b) => a.vesselName.localeCompare(b.vesselName) || a.voyage.localeCompare(b.voyage));
+  res.json({ data });
+});
+
+/** GET /?vessel=&voyage=: the BLs of that voyage, each with its invoice (or none yet). */
+export const voyageInvoices = asyncHandler(async (req, res) => {
+  if (!isId(req.query.vessel)) throw new AppError('Choose a vessel');
+  const vessel = new mongoose.Types.ObjectId(String(req.query.vessel));
+  const voyage = String(req.query.voyage || '').trim();
+  if (!voyage) throw new AppError('Choose a voyage');
+
+  const bookings = await Booking.find({ lines: { $elemMatch: { vessel, voyage } } }).select('lines._id lines.vessel lines.voyage').lean();
+  const lineIds = bookings.flatMap((b) => b.lines.filter((l) => String(l.vessel) === String(vessel) && l.voyage === voyage).map((l) => l._id));
+  const containers = await Container.find({ bookingLine: { $in: lineIds } }).select('_id sailDate').lean();
+  const bls = await BillOfLading.find({ 'containers.container': { $in: containers.map((c) => c._id) } })
+    .select('blNo blType blDate dateOfIssue booking containers.size containers.containerType')
+    .populate({
+      path: 'booking',
+      select: 'bookingNo doNo bookingParty portOfLoading portOfDestination',
+      populate: [
+        { path: 'bookingParty', select: 'partyCode partyName' },
+        { path: 'portOfLoading.place', select: 'code' },
+        { path: 'portOfLoading.agent', select: 'agentCode' },
+        { path: 'portOfDestination.place', select: 'code' },
+      ],
+    })
+    .sort({ blNo: 1 })
+    .collation({ locale: 'en', numericOrdering: true })
+    .lean();
+  const invoices = await ExportInvoice.find({ bl: { $in: bls.map((b) => b._id) } })
+    .select('-lines -partyAddress -shipperAddress')
+    .populate('checkedBy', 'name')
+    .sort({ createdAt: 1 })
+    .lean();
+
+  const sailed = containers.map((c) => c.sailDate).filter(Boolean).sort((a, b) => a - b);
+  const sob = bls.filter((b) => b.blType === 'SOB' && b.blDate).map((b) => b.blDate).sort((a, b) => a - b);
+  const today = todayIndia();
+  const rate = await rateOn(today);
+
+  res.json({
+    vessel: (await Vessel.findById(vessel).select('vesselName').lean())?.vesselName || '',
+    voyage,
+    billDate: today,
+    sailDate: sailed[0] || sob[0] || null,
+    sailDateFrom: sailed.length ? 'Vessel Sailing' : sob.length ? 'BL shipped on board date' : '',
+    rate: rate ? { usdInr: rate.usdInr, date: rate.date, isToday: rate.date.getTime() === today.getTime() } : null,
+    rows: bls.map((b) => ({
+      bl: { _id: b._id, blNo: b.blNo, blAct: blActOf(b.blNo), blType: b.blType, issueDate: b.dateOfIssue || b.blDate || null, containers: b.containers.length },
+      bookingNo: b.booking?.bookingNo || '',
+      partyCode: b.booking?.bookingParty?.partyCode || '',
+      partyName: b.booking?.bookingParty?.partyName || '',
+      pol: b.booking?.portOfLoading?.place?.code || '',
+      pod: b.booking?.portOfDestination?.place?.code || '',
+      branch: b.booking?.portOfLoading?.agent?.agentCode || polPart(b.booking?.portOfLoading?.place?.code),
+      invoices: invoices.filter((i) => String(i.bl) === String(b._id)),
+    })),
+  });
+});
+
+/* ---------- making invoices ---------- */
+
+async function makeInvoice(blId, user, today, rate, freightCharge) {
+  const ctx = await blContext(blId);
+  if (!ctx.groups.length) throw new AppError(`BL ${ctx.bl.blNo} has no containers`);
+  if (await ExportInvoice.exists({ bl: ctx.bl._id, kind: 'MAIN' })) throw new AppError(`BL ${ctx.bl.blNo} already has an invoice`, 409);
+
+  const fy = financialYear(today);
+  const { seq } = await Counter.findOneAndUpdate({ _id: `exportInvoice:${fy}` }, { $inc: { seq: 1 } }, { new: true, upsert: true });
+  const inv = new ExportInvoice({
+    ...ctx.snapshot,
+    invoiceNo: seq,
+    financialYear: fy,
+    invAct: `${ctx.invPrefix}${yymm(today)}${String(seq).padStart(3, '0')}`,
+    invoiceDate: today,
+    exRate: rate.usdInr,
+    createdBy: user._id,
+    updatedBy: user._id,
+  });
+  // Ocean Freight from the DO when the Paymode is Prepaid.
+  if (freightCharge) {
+    for (const g of ctx.groups) {
+      const f = ctx.freightFor(g.size, g.containerType);
+      if (!f) continue;
+      inv.lines.push({
+        charge: freightCharge._id,
+        code: freightCharge.code,
+        description: freightCharge.description,
+        unit: 'CONT',
+        sacCode: freightCharge.sacCode,
+        currency: f.currency,
+        exRate: rate.usdInr,
+        size: g.size,
+        containerType: g.containerType,
+        qty: g.qty,
+        rate: f.rate,
+        gstPercent: freightCharge.gstPercent,
+      });
+    }
+  }
+  recalc(inv);
+  await inv.save();
+  return inv;
+}
+
+/** POST / { blIds }: makes an invoice for each BL that has none. Invoice date = today. */
+export const createInvoices = asyncHandler(async (req, res) => {
+  const ids = [...new Set((Array.isArray(req.body?.blIds) ? req.body.blIds : []).map(String))];
+  if (!ids.length || ids.some((id) => !isId(id))) throw new AppError('Choose the BLs to invoice');
+  if (ids.length > 200) throw new AppError('Make at most 200 invoices at a time');
+  const today = todayIndia();
+  const rate = await rateOn(today);
+  if (!rate) throw new AppError('There is no USD → INR rate yet. Accounts must enter it in Masters → Exchange Rate first.');
+  const freightCharge = await IncomeCharge.findOne({ isOceanFreight: true, isActive: true }).lean();
+
+  const made = [];
+  const skipped = [];
+  for (const id of ids) {
+    try {
+      const inv = await makeInvoice(id, req.user, today, rate, freightCharge);
+      made.push({ _id: inv._id, invAct: inv.invAct, blNo: inv.blNo });
+    } catch (err) {
+      if (!(err instanceof AppError)) throw err;
+      skipped.push(err.message);
+    }
+  }
+  if (!made.length) throw new AppError(skipped.join(' ') || 'No invoice was made', 409);
+  const note = skipped.length ? ` Not made: ${skipped.join(' ')}` : '';
+  res.status(201).json({ message: `${made.length} invoice(s) made: ${made.map((m) => m.invAct).join(', ')}.${note}`, made, skipped });
+});
+
+/* ---------- one invoice ---------- */
+
+export const getInvoice = asyncHandler(async (req, res) => {
+  res.json(await invoiceView(await findOr404(req.params.id)));
+});
+
+const num = (v, label, { min = 0, max = 1e10, dp = 4 } = {}) => {
+  if (blank(v)) return 0;
+  const n = Number(v);
+  if (!Number.isFinite(n)) throw new AppError(`${label} must be a number`);
+  if (n < min) throw new AppError(`${label} cannot be below ${min}`);
+  if (n > max) throw new AppError(`${label} is too large`);
+  if (Math.abs(Math.round(n * 10 ** dp) - n * 10 ** dp) > 1e-6) throw new AppError(`${label} can have at most ${dp} decimals`);
+  return n;
+};
+
+/**
+ * PUT /:id/lines: saves one charge line (the Edit window). Rate or Qty 0 removes the line.
+ * Body: { charge, size, containerType, currency, exRate, qty, rate, gstPercent, gstAmount? }
+ * Any change puts Checker back to N.
+ */
+export const saveLine = asyncHandler(async (req, res) => {
+  const inv = await findOr404(req.params.id);
+  const b = req.body || {};
+  if (!isId(b.charge)) throw new AppError('Choose the charge');
+  const charge = await IncomeCharge.findById(b.charge).lean();
+  if (!charge) throw new AppError('Charge not found in the Income Master', 404);
+  const size = charge.unit === 'DOCS' ? '' : String(b.size || '');
+  const containerType = charge.unit === 'DOCS' ? '' : String(b.containerType || '');
+  const currency = b.currency === '$' ? '$' : b.currency === 'C' ? 'C' : null;
+  if (!currency) throw new AppError('ct must be C or $');
+  const qty = num(b.qty, 'Qty', { max: 9999, dp: 2 });
+  const rate = num(b.rate, 'Rate', { max: 1e9, dp: 2 });
+  const gstPercent = num(b.gstPercent, 'GST %', { max: 40, dp: 2 });
+  const exRate = currency === '$' ? num(b.exRate, 'Currency rate/$', { max: 1000, dp: 4 }) : 1;
+  if (currency === '$' && rate > 0 && !exRate) throw new AppError('Enter the Currency rate/$ for a $ line');
+  const manual = !blank(b.gstAmount);
+  const gstAmount = manual ? num(b.gstAmount, 'GST Amount', { max: 1e10, dp: 2 }) : 0;
+
+  const idx = inv.lines.findIndex((l) => String(l.charge) === String(charge._id) && l.size === size && l.containerType === containerType);
+  if (!rate || !qty) {
+    if (idx >= 0) inv.lines.splice(idx, 1);
+  } else {
+    const line = {
+      charge: charge._id,
+      code: charge.code,
+      description: charge.description,
+      unit: charge.unit,
+      sacCode: charge.sacCode,
+      currency,
+      exRate,
+      size,
+      containerType,
+      qty,
+      rate,
+      gstPercent,
+      gstAmount,
+      gstManual: manual,
+    };
+    const done = calcLine(line, inv.gstType);
+    if (manual && gstAmount > done.amount) throw new AppError('GST Amount cannot be more than the Amount');
+    if (idx >= 0) inv.lines.splice(idx, 1, done);
+    else inv.lines.push(done);
+  }
+  recalc(inv);
+  unapprove(inv);
+  inv.updatedBy = req.user._id;
+  await inv.save();
+  res.json(await invoiceView(inv));
+});
+
+/** PUT /:id { remarks }: notes only; does not change the Checker. */
+export const updateInvoice = asyncHandler(async (req, res) => {
+  const inv = await findOr404(req.params.id);
+  if (req.body?.remarks !== undefined) inv.remarks = String(req.body.remarks).slice(0, 500);
+  inv.updatedBy = req.user._id;
+  await inv.save();
+  res.json(await invoiceView(inv));
+});
+
+/**
+ * POST /:id/refresh ("Update from BL"): copies the party, route and containers again. CONT lines take the
+ * new container counts (rates kept); lines for a size/type no longer on the BL are dropped. Checker → N.
+ */
+export const refreshInvoice = asyncHandler(async (req, res) => {
+  const inv = await findOr404(req.params.id);
+  const ctx = await blContext(inv.bl);
+  if (!ctx.groups.length) throw new AppError(`BL ${ctx.bl.blNo} has no containers`);
+  const { bl: _bl, booking: _booking, ...snap } = ctx.snapshot;
+  inv.set(snap);
+  const countOf = new Map(ctx.groups.map((g) => [groupKey(g.size, g.containerType), g.qty]));
+  inv.lines = inv.lines
+    .map((l) => (typeof l.toObject === 'function' ? l.toObject() : l))
+    .filter((l) => l.unit === 'DOCS' || countOf.has(groupKey(l.size, l.containerType)))
+    .map((l) => (l.unit === 'DOCS' ? l : { ...l, qty: countOf.get(groupKey(l.size, l.containerType)) }));
+  recalc(inv, { clearManual: true });
+  unapprove(inv);
+  inv.updatedBy = req.user._id;
+  await inv.save();
+  res.json({ message: `Invoice ${inv.invAct} updated from BL ${inv.blNo}`, ...(await invoiceView(inv)) });
+});
+
+/** POST /:id/approve: Accounts or Admin sets Checker to Y. */
+export const approveInvoice = asyncHandler(async (req, res) => {
+  const inv = await findOr404(req.params.id);
+  if (inv.checked) throw new AppError(`Invoice ${inv.invAct} is already approved`, 409);
+  if (!inv.lines.length) throw new AppError('Add at least one charge before approving');
+  inv.checked = true;
+  inv.checkedBy = req.user._id;
+  inv.checkedAt = new Date();
+  await inv.save();
+  res.json({ message: `Invoice ${inv.invAct} approved`, ...(await invoiceView(inv)) });
+});
+
+/** GET /:id/print: the invoice for the PDF, only once the Checker is Y. */
+export const printInvoice = asyncHandler(async (req, res) => {
+  const inv = await findOr404(req.params.id);
+  if (!inv.checked) throw new AppError(`Invoice ${inv.invAct} is not approved yet (Checker N). Accounts must approve it before it can be printed.`, 403);
+  res.json({ invoice: await ExportInvoice.findById(inv._id).populate(WHO).lean() });
+});
+
+/** DELETE /:id (Admin). The invoice number is not reused. */
+export const deleteInvoice = asyncHandler(async (req, res) => {
+  const inv = await findOr404(req.params.id);
+  if (inv.paymentAmount > 0 || inv.tdsAmount > 0) throw new AppError('This invoice has payments. Delete the payments first.');
+  await inv.deleteOne();
+  res.json({ message: `Invoice ${inv.invAct} (BL ${inv.blNo}) deleted. Its number is not used again.` });
+});
+

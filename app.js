@@ -23,6 +23,7 @@ import vesselSailingRoutes from './routes/vesselSailingRoutes.js';
 import userRoutes from './routes/userRoutes.js';
 import incomeChargeRoutes from './routes/incomeChargeRoutes.js';
 import exchangeRateRoutes from './routes/exchangeRateRoutes.js';
+import exportInvoiceRoutes from './routes/exportInvoiceRoutes.js';
 import { notFound, errorHandler } from './middleware/errorHandler.js';
 
 export function createApp() {
@@ -70,6 +71,7 @@ export function createApp() {
   app.use('/api/users', userRoutes);
   app.use('/api/income-charges', incomeChargeRoutes);
   app.use('/api/exchange-rates', exchangeRateRoutes);
+  app.use('/api/export-invoices', exportInvoiceRoutes);
 
   app.use(notFound);
   app.use(errorHandler);

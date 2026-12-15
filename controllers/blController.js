@@ -4,6 +4,7 @@ import Container from '../models/Container.js';
 import Vessel from '../models/Vessel.js';
 import BillOfLading, { BL_TYPES, BL_STATUSES, HOLD_STATUSES } from '../models/BillOfLading.js';
 import Counter from '../models/Counter.js';
+import ExportInvoice from '../models/ExportInvoice.js';
 import { asyncHandler, AppError } from '../middleware/asyncHandler.js';
 import { toDate, blank } from '../utils/dates.js';
 
@@ -61,6 +62,12 @@ async function nextBlNo(polCode) {
 }
 
 /* ---------- helpers ---------- */
+
+/** A BL with an export invoice cannot be deleted (by merging or by taking all its containers off). */
+async function checkNoInvoice(bls) {
+  const inv = await ExportInvoice.findOne({ bl: { $in: bls.map((b) => b._id) } }).select('invAct blNo').lean();
+  if (inv) throw new AppError(`BL ${inv.blNo} has invoice ${inv.invAct}, so it cannot be deleted. Ask Admin to delete the invoice first.`, 409);
+}
 
 /** Once a BL is Shipped on Board, only Admin may change it. */
 function checkLock(bl, user) {
@@ -229,6 +236,8 @@ export const assignContainers = asyncHandler(async (req, res) => {
   const kept = new Map();
   for (const bl of sources) for (const c of bl.containers) if (chosen.includes(String(c.container))) kept.set(String(c.container), c.toObject());
 
+  await checkNoInvoice(sources.filter((bl) => bl.containers.every((c) => chosen.includes(String(c.container)))));
+
   const emptied = [];
   for (const bl of sources) {
     bl.containers = bl.containers.filter((c) => !chosen.includes(String(c.container)));
@@ -278,6 +287,7 @@ export const mergeBl = asyncHandler(async (req, res) => {
   if (String(from.booking) !== String(into.booking)) throw new AppError('BLs can be merged only inside one booking');
   checkLock(from, req.user);
   checkLock(into, req.user);
+  await checkNoInvoice([from]);
 
   const moved = from.containers.map((c) => c.toObject());
   await from.deleteOne();

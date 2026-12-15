@@ -1,0 +1,35 @@
+import ExportInvoice from '../models/ExportInvoice.js';
+
+const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/**
+ * May this BL be RFS / SOB? Every invoice of the BL must be approved (Checker Y) and either
+ * fully paid (payments + TDS cover the Actual Total) or marked CREDIT. A BL with no invoice may not.
+ * Returns { ok, message, invoices }; message says what is missing when ok is false.
+ */
+export async function blPaymentStatus(blId) {
+  const list = await ExportInvoice.find({ bl: blId })
+    .select('invAct checked credit creditDate actualTotal paymentAmount tdsAmount balanceAmount')
+    .sort({ createdAt: 1 })
+    .lean();
+  const invoices = list.map((i) => {
+    const paid = i.actualTotal > 0 && i.balanceAmount <= 0.004;
+    const clear = i.checked && (paid || i.credit === 'CREDIT');
+    let pending = '';
+    if (!i.checked) pending = `invoice ${i.invAct} is not approved yet (Checker N)`;
+    else if (!clear) pending = `invoice ${i.invAct} has a balance of ${inr(i.balanceAmount)}`;
+    return { _id: i._id, invAct: i.invAct, checked: i.checked, credit: i.credit, creditDate: i.creditDate, actualTotal: i.actualTotal, balanceAmount: i.balanceAmount, paid, clear, pending };
+  });
+  if (!invoices.length) {
+    return { ok: false, message: 'No invoice yet: make the invoice in Bill Process → Export Invoice first.', invoices };
+  }
+  const pending = invoices.filter((i) => !i.clear).map((i) => i.pending);
+  if (pending.length) {
+    return {
+      ok: false,
+      message: `Payment pending: ${pending.join('; ')}. Ask Accounts to approve it and enter the payment, or mark it CREDIT.`,
+      invoices,
+    };
+  }
+  return { ok: true, message: '', invoices };
+}

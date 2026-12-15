@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import ExportInvoice from '../models/ExportInvoice.js';
+import ExportInvoice, { PAY_TYPES } from '../models/ExportInvoice.js';
 import BillOfLading from '../models/BillOfLading.js';
 import Booking from '../models/Booking.js';
 import Container from '../models/Container.js';
@@ -7,8 +7,8 @@ import Vessel from '../models/Vessel.js';
 import IncomeCharge from '../models/IncomeCharge.js';
 import Counter from '../models/Counter.js';
 import { asyncHandler, AppError } from '../middleware/asyncHandler.js';
-import { blank, todayIndia } from '../utils/dates.js';
-import { calcLine, calcTotals, financialYear, yymm, blActOf } from '../utils/invoiceMath.js';
+import { blank, todayIndia, toDate } from '../utils/dates.js';
+import { calcLine, calcTotals, financialYear, yymm, blActOf, round2 } from '../utils/invoiceMath.js';
 import { rateOn } from './exchangeRateController.js';
 import { polPart } from './blController.js';
 
@@ -20,6 +20,8 @@ const WHO = [
   { path: 'checkedBy', select: 'name' },
   { path: 'createdBy', select: 'name' },
   { path: 'updatedBy', select: 'name' },
+  { path: 'creditBy', select: 'name' },
+  { path: 'payments.createdBy', select: 'name' },
 ];
 const BOOKING_POPULATE = [
   { path: 'bookingParty' },
@@ -121,8 +123,17 @@ function recalc(inv, { clearManual = false } = {}) {
     const plain = typeof l.toObject === 'function' ? l.toObject() : l;
     return calcLine(clearManual ? { ...plain, gstManual: false } : plain, inv.gstType);
   });
-  Object.assign(inv, calcTotals(inv.lines, inv.paymentAmount, inv.tdsAmount));
+  const paid = round2((inv.payments || []).reduce((s, p) => s + p.amount, 0));
+  const tds = round2((inv.payments || []).reduce((s, p) => s + p.tds, 0));
+  Object.assign(inv, calcTotals(inv.lines, paid, tds));
 }
+
+/** Charges cannot change once money has been received against them. */
+const checkNoPayments = (inv) => {
+  if (inv.payments?.length) {
+    throw new AppError(`Invoice ${inv.invAct} has payments, so its charges cannot change. Ask Admin to delete the payments first.`, 409);
+  }
+};
 
 const unapprove = (inv) => {
   inv.checked = false;
@@ -200,7 +211,7 @@ export const voyageInvoices = asyncHandler(async (req, res) => {
     .collation({ locale: 'en', numericOrdering: true })
     .lean();
   const invoices = await ExportInvoice.find({ bl: { $in: bls.map((b) => b._id) } })
-    .select('-lines -partyAddress -shipperAddress')
+    .select('-lines -payments -partyAddress -shipperAddress')
     .populate('checkedBy', 'name')
     .sort({ createdAt: 1 })
     .lean();
@@ -328,6 +339,7 @@ export const saveLine = asyncHandler(async (req, res) => {
   if (!isId(b.charge)) throw new AppError('Choose the charge');
   const charge = await IncomeCharge.findById(b.charge).lean();
   if (!charge) throw new AppError('Charge not found in the Income Master', 404);
+  checkNoPayments(inv);
   const size = charge.unit === 'DOCS' ? '' : String(b.size || '');
   const containerType = charge.unit === 'DOCS' ? '' : String(b.containerType || '');
   const currency = b.currency === '$' ? '$' : b.currency === 'C' ? 'C' : null;
@@ -387,6 +399,7 @@ export const updateInvoice = asyncHandler(async (req, res) => {
  */
 export const refreshInvoice = asyncHandler(async (req, res) => {
   const inv = await findOr404(req.params.id);
+  checkNoPayments(inv);
   const ctx = await blContext(inv.bl);
   if (!ctx.groups.length) throw new AppError(`BL ${ctx.bl.blNo} has no containers`);
   const { bl: _bl, booking: _booking, ...snap } = ctx.snapshot;
@@ -425,8 +438,95 @@ export const printInvoice = asyncHandler(async (req, res) => {
 /** DELETE /:id (Admin). The invoice number is not reused. */
 export const deleteInvoice = asyncHandler(async (req, res) => {
   const inv = await findOr404(req.params.id);
-  if (inv.paymentAmount > 0 || inv.tdsAmount > 0) throw new AppError('This invoice has payments. Delete the payments first.');
+  checkNoPayments(inv);
   await inv.deleteOne();
   res.json({ message: `Invoice ${inv.invAct} (BL ${inv.blNo}) deleted. Its number is not used again.` });
 });
 
+
+/* ---------- credit and payments (Accounts or Admin) ---------- */
+
+const needApproved = (inv) => {
+  if (!inv.checked) throw new AppError(`Invoice ${inv.invAct} is not approved yet (Checker N). Approve it first.`, 409);
+};
+
+/** PUT /:id/credit { credit: 'NO CREDIT' | 'CREDIT', creditDate } — CREDIT needs the date payment is due. */
+export const setCredit = asyncHandler(async (req, res) => {
+  const inv = await findOr404(req.params.id);
+  needApproved(inv);
+  const credit = req.body?.credit;
+  if (credit !== 'CREDIT' && credit !== 'NO CREDIT') throw new AppError('Credit Status must be CREDIT or NO CREDIT');
+  if (credit === 'CREDIT') {
+    const due = toDate(req.body?.creditDate, 'Credit Date');
+    if (!due) throw new AppError('Enter the Credit Date (when payment is due)');
+    if (due < inv.invoiceDate) throw new AppError('Credit Date cannot be before the Invoice Date');
+    inv.credit = 'CREDIT';
+    inv.creditDate = due;
+  } else {
+    inv.credit = 'NO CREDIT';
+    inv.creditDate = null;
+  }
+  inv.creditBy = req.user._id;
+  inv.updatedBy = req.user._id;
+  await inv.save();
+  const msg = credit === 'CREDIT' ? `Invoice ${inv.invAct} marked CREDIT, due ${req.body.creditDate}` : `Invoice ${inv.invAct} set to NO CREDIT`;
+  res.json({ message: msg, ...(await invoiceView(inv)) });
+});
+
+const cleanText = (v, max) => String(v ?? '').trim().toUpperCase().slice(0, max);
+
+/**
+ * POST /:id/payments { payDate, payType, amount, tds, chequeNo, chequeDate, bankName, refNo, remarks }
+ * Payment + TDS cannot be more than the balance. Each payment gets a Voc No running per financial year.
+ */
+export const addPayment = asyncHandler(async (req, res) => {
+  const inv = await findOr404(req.params.id);
+  needApproved(inv);
+  const b = req.body || {};
+  const payDate = toDate(b.payDate, 'Payment Date') || todayIndia();
+  if (payDate > todayIndia()) throw new AppError('Payment Date cannot be in the future');
+  if (!PAY_TYPES.includes(b.payType)) throw new AppError(`Payment Type must be ${PAY_TYPES.join(', ')}`);
+  const amount = num(b.amount, 'Amount', { dp: 2 });
+  const tds = num(b.tds, 'TDS', { dp: 2 });
+  if (amount + tds <= 0) throw new AppError('Enter the Amount or the TDS');
+  if (round2(amount + tds) > round2(inv.balanceAmount)) {
+    throw new AppError(`Amount + TDS (${round2(amount + tds)}) is more than the balance of ${round2(inv.balanceAmount)}`);
+  }
+  const p = { payDate, payType: b.payType, amount, tds, remarks: String(b.remarks ?? '').trim().slice(0, 200), createdBy: req.user._id };
+  // A TDS-only entry (Amount 0) moves no money, so it needs no cheque or reference.
+  if (amount === 0) {
+    p.refNo = cleanText(b.refNo, 40);
+  } else if (b.payType === 'CHEQUE') {
+    p.chequeNo = cleanText(b.chequeNo, 20);
+    p.chequeDate = toDate(b.chequeDate, 'Cheque Date');
+    p.bankName = cleanText(b.bankName, 80);
+    if (!/^\d{6}$/.test(p.chequeNo)) throw new AppError('Cheque No must be 6 digits');
+    if (!p.chequeDate) throw new AppError('Enter the Cheque Date');
+    if (!p.bankName) throw new AppError("Enter the client's bank name");
+  } else if (b.payType !== 'CASH') {
+    p.refNo = cleanText(b.refNo, 40);
+    if (!/^[A-Z0-9/-]{4,40}$/.test(p.refNo)) throw new AppError(`Enter the ${b.payType === 'UPI' ? 'UPI reference' : 'UTR / reference'} no (letters and digits)`);
+  }
+  const fy = financialYear(payDate);
+  const { seq } = await Counter.findOneAndUpdate({ _id: `invoicePayment:${fy}` }, { $inc: { seq: 1 } }, { new: true, upsert: true });
+  p.vocNo = `RCP/${fy}/${String(seq).padStart(4, '0')}`;
+  inv.payments.push(p);
+  recalc(inv);
+  inv.updatedBy = req.user._id;
+  await inv.save();
+  const left = inv.balanceAmount > 0 ? ` Balance ${inv.balanceAmount.toFixed(2)}.` : ' Fully paid.';
+  res.status(201).json({ message: `Payment ${p.vocNo} saved for invoice ${inv.invAct}.${left}`, ...(await invoiceView(inv)) });
+});
+
+/** DELETE /:id/payments/:paymentId (Admin). The Voc No is not used again. */
+export const deletePayment = asyncHandler(async (req, res) => {
+  const inv = await findOr404(req.params.id);
+  const p = inv.payments.id(req.params.paymentId);
+  if (!p) throw new AppError('Payment not found', 404);
+  const vocNo = p.vocNo;
+  p.deleteOne();
+  recalc(inv);
+  inv.updatedBy = req.user._id;
+  await inv.save();
+  res.json({ message: `Payment ${vocNo} deleted from invoice ${inv.invAct}`, ...(await invoiceView(inv)) });
+});

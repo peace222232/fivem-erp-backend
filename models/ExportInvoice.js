@@ -5,6 +5,7 @@ const { ObjectId } = mongoose.Schema.Types;
 
 export const CREDIT_STATUSES = ['NO CREDIT', 'CREDIT'];
 export const GST_TYPES = ['CGST+SGST', 'IGST'];
+export const PAY_TYPES = ['CHEQUE', 'NEFT/RTGS', 'UPI', 'CASH'];
 
 const text = (max = 100) => ({ type: String, trim: true, maxlength: max, default: '' });
 const money = { type: Number, default: 0 };
@@ -48,6 +49,25 @@ const lineSchema = new mongoose.Schema(
  * Checker: an Accounts or Admin user approves it (N → Y); any change to the charges puts it back to N,
  * and nobody can print it until it is Y.
  */
+/** One payment against the invoice. vocNo runs per financial year: RCP/2627/0001. */
+const paymentSchema = new mongoose.Schema(
+  {
+    vocNo: { type: String, required: true },
+    payDate: { type: Date, required: true },
+    payType: { type: String, enum: PAY_TYPES, required: true },
+    amount: money,
+    tds: money,
+    chequeNo: text(20),
+    chequeDate: { type: Date, default: null },
+    bankName: text(80),
+    refNo: text(40), // UTR / UPI reference
+    remarks: text(200),
+    createdBy: { type: ObjectId, ref: 'User' },
+    createdAt: { type: Date, default: Date.now },
+  },
+  { _id: true }
+);
+
 const exportInvoiceSchema = new mongoose.Schema(
   {
     bl: { type: ObjectId, ref: 'BillOfLading', required: true, index: true },
@@ -106,12 +126,15 @@ const exportInvoiceSchema = new mongoose.Schema(
     roundOff: money,
     actualTotal: money, // rounded to the rupee
 
-    // Payments come in Part 3; kept here so the list can show them.
+    // Payments received (entered by Accounts or Admin); the three totals below are their sums.
+    payments: { type: [paymentSchema], default: [] },
     paymentAmount: money,
     tdsAmount: money,
-    balanceAmount: money,
+    balanceAmount: money, // actualTotal - paymentAmount - tdsAmount
+    // CREDIT lets the BL go to RFS / SOB before payment; creditDate is when payment is due.
     credit: { type: String, enum: CREDIT_STATUSES, default: 'NO CREDIT' },
     creditDate: { type: Date, default: null },
+    creditBy: { type: ObjectId, ref: 'User', default: null },
 
     remarks: text(500),
 

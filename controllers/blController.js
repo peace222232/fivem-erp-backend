@@ -5,6 +5,7 @@ import Vessel from '../models/Vessel.js';
 import BillOfLading, { BL_TYPES, BL_STATUSES, HOLD_STATUSES } from '../models/BillOfLading.js';
 import Counter from '../models/Counter.js';
 import ExportInvoice from '../models/ExportInvoice.js';
+import { blPaymentStatus } from '../utils/blPayment.js';
 import { asyncHandler, AppError } from '../middleware/asyncHandler.js';
 import { toDate, blank } from '../utils/dates.js';
 
@@ -405,6 +406,7 @@ export const getBl = asyncHandler(async (req, res) => {
     cargoType: [...new Set(blLines.map((l) => l.containerStatus).filter(Boolean))].join(' / '),
     sailing,
     doTerms: blDoTerms(bl, booking),
+    payment: await blPaymentStatus(bl._id),
   });
 });
 
@@ -431,6 +433,7 @@ export const updateBl = asyncHandler(async (req, res) => {
   if (!bl) throw new AppError('BL not found', 404);
   checkLock(bl, req.user);
   const b = req.body || {};
+  const wasType = bl.blType;
 
   for (const k of TEXT_FIELDS) if (b[k] !== undefined) bl[k] = String(b[k] ?? '').trim();
   for (const [k, list] of Object.entries(CHOICES)) {
@@ -441,6 +444,11 @@ export const updateBl = asyncHandler(async (req, res) => {
   for (const k of ['consigneeEmail', 'notifyEmail']) {
     const bad = bl[k].split(/[,;\s]+/).filter(Boolean).find((e) => !EMAIL_RE.test(e));
     if (bad) throw new AppError(`${k === 'consigneeEmail' ? 'Consignee' : 'Notify'} email "${bad}" is not valid`);
+  }
+  // A BL becomes RFS or SOB only once its invoice is approved and paid, or marked CREDIT.
+  if (bl.blType !== wasType && bl.blType !== 'DRAFT') {
+    const pay = await blPaymentStatus(bl._id);
+    if (!pay.ok) throw new AppError(`BL ${bl.blNo} cannot be made ${bl.blType}. ${pay.message}`, 409);
   }
   if (b.blDate !== undefined) bl.blDate = toDate(b.blDate, 'Date');
   if (b.dateOfIssue !== undefined) bl.dateOfIssue = toDate(b.dateOfIssue, 'Date of Issue');

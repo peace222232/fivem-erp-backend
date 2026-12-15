@@ -49,6 +49,8 @@ export function calcTotals(lines, paid = 0, tds = 0) {
     totalAmount,
     roundOff: round2(actualTotal - totalAmount),
     actualTotal,
+    paymentAmount: round2(paid),
+    tdsAmount: round2(tds),
     balanceAmount: round2(actualTotal - paid - tds),
   };
 }

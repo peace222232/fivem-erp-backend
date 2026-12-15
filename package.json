@@ -11,7 +11,8 @@
     "start": "node server.js",
     "dev": "node --watch server.js",
     "seed:admin": "node seed/seedAdmin.js",
-    "seed:ports": "node seed/portsAgents.js"
+    "seed:ports": "node seed/portsAgents.js",
+    "setup:drive": "node scripts/googleDriveSetup.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
@@ -19,6 +20,7 @@
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
     "express-rate-limit": "^7.5.0",
+    "fflate": "^0.8.4",
     "helmet": "^8.0.0",
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^8.9.5",

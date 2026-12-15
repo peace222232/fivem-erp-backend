@@ -24,6 +24,8 @@ import userRoutes from './routes/userRoutes.js';
 import incomeChargeRoutes from './routes/incomeChargeRoutes.js';
 import exchangeRateRoutes from './routes/exchangeRateRoutes.js';
 import exportInvoiceRoutes from './routes/exportInvoiceRoutes.js';
+import backupRoutes from './routes/backupRoutes.js';
+import { isRestoring } from './utils/backup.js';
 import { notFound, errorHandler } from './middleware/errorHandler.js';
 
 export function createApp() {
@@ -51,6 +53,14 @@ export function createApp() {
 
   app.get('/api/health', (_req, res) => res.json({ status: 'ok', time: new Date().toISOString() }));
 
+  // While a restore replaces the tables, nothing else may change them.
+  app.use((req, res, next) => {
+    if (isRestoring() && req.method !== 'GET' && !req.path.startsWith('/api/backups')) {
+      return res.status(503).json({ message: 'A backup is being restored. Please wait a minute and try again.' });
+    }
+    next();
+  });
+
   app.use('/api/auth', authRoutes);
   app.use('/api/clients', clientRoutes);
   app.use('/api/consignees', consigneeRoutes);
@@ -72,6 +82,7 @@ export function createApp() {
   app.use('/api/income-charges', incomeChargeRoutes);
   app.use('/api/exchange-rates', exchangeRateRoutes);
   app.use('/api/export-invoices', exportInvoiceRoutes);
+  app.use('/api/backups', backupRoutes);
 
   app.use(notFound);
   app.use(errorHandler);

@@ -24,6 +24,8 @@ npm run dev              # http://localhost:5000
 | `PORT` | Port to listen on (Render sets this) |
 | `NODE_ENV` | `production` on Render |
 | `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Used once by `npm run seed:admin` |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN` | Google Drive access for backups, from `npm run setup:drive` (see Backups) |
+| `BACKUP_KEY` | Long random key the nightly GitHub job sends; printed by `npm run setup:drive` |
 
 ## Roles
 
@@ -101,3 +103,27 @@ utils/         validators, Indian states, list/search helpers
 3. Add the environment variables above. Set `NODE_ENV=production`, and set `CLIENT_URL` to your Vercel URL.
 4. In MongoDB Atlas → Network Access, allow Render's outbound IPs, or `0.0.0.0/0`.
 5. Run `npm run seed:admin` once, from the Render Shell or locally against the Atlas URI.
+
+## Backups
+
+Every night at 2:00 AM India time a GitHub Actions job (`.github/workflows/nightly-backup.yml`) wakes the Render server and asks it to copy the whole database to Google Drive, folder **FIVEM ERP Backups**. Each copy is one zip with one JSON file per table. Copies from the last 30 days are kept, plus the first copy of each of the last 12 months; older ones go to Drive's trash. Admin sees the copies under **Backups** in FIVEM, can press **Back up now**, download a copy, or restore one (a "before-restore" copy is always saved first). The dashboard shows Admin a red notice if the nightly backup failed or no backup was made for 2 days.
+
+The app only gets the Drive permission "drive.file": it can see the files it made itself, nothing else in the Drive.
+
+### One-time setup (about 15 minutes)
+
+1. Open https://console.cloud.google.com signed in with the **company** Google account. Create a project, e.g. `FIVEM Backups`.
+2. **APIs & Services → Library**: search **Google Drive API** and press **Enable**.
+3. **Google Auth Platform** (OAuth consent screen) → **Get started**: app name `FIVEM Backups`, your support email, audience **External**, contact email → **Create**.
+4. **Audience → Publish app** so it shows **In production**. (In "Testing" Google cancels the access after 7 days.)
+5. **Clients → Create client**: type **Desktop app**, name `FIVEM backup` → **Create**. Keep the Client ID and Client secret it shows.
+6. On your computer, in this backend folder: `npm install`, then `npm run setup:drive`. Paste the Client ID and Client secret. The browser opens Google: sign in with the company account and press **Allow**. If Google says it has not verified the app, press **Advanced → Go to FIVEM Backups** (it is your own app).
+7. The command prints 4 lines. In **Render → backend service → Environment**, add `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN` and `BACKUP_KEY`, then save (Render restarts the server).
+8. In **GitHub → this repo → Settings → Secrets and variables → Actions → New repository secret**, add `BACKUP_API_URL` (the Render backend address, e.g. `https://your-backend.onrender.com`, without /api) and `BACKUP_KEY` (the same key as on Render).
+9. Test: **GitHub → Actions → Nightly backup → Run workflow**. It should end green with "Backup done: FIVEM-backup-….zip". FIVEM → Backups and the Drive folder now show the copy.
+
+Never put these keys in a file in the repo, in chat or in email. If a key leaks, delete the client in Google Cloud and do steps 5–8 again.
+
+### Restore
+
+FIVEM → Backups → **Restore** on a copy, type `RESTORE`. All data goes back to that copy's time; anything entered later is lost. Saving is blocked for everyone while it runs. A copy marked "Before restore" is saved first, so restoring that copy undoes it. The backup history list itself is never changed by a restore.

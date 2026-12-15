@@ -1,0 +1,37 @@
+# Wakes the Render server every night and asks it to back up the database to Google Drive.
+# Needs two repo secrets (Settings > Secrets and variables > Actions):
+#   BACKUP_API_URL  the backend address, e.g. https://your-backend.onrender.com  (no /api at the end)
+#   BACKUP_KEY      the same BACKUP_KEY set on Render
+# The log only shows the backup file name, never data or keys.
+name: Nightly backup
+
+on:
+  schedule:
+    - cron: '30 20 * * *' # 20:30 UTC = 2:00 AM India time (GitHub may start it a little late)
+  workflow_dispatch: # "Run workflow" button for a test run
+
+permissions: {}
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Wake the server and run the backup
+        env:
+          API_URL: ${{ secrets.BACKUP_API_URL }}
+          BACKUP_KEY: ${{ secrets.BACKUP_KEY }}
+        run: |
+          if [ -z "$API_URL" ] || [ -z "$BACKUP_KEY" ]; then
+            echo "Add the BACKUP_API_URL and BACKUP_KEY secrets first."
+            exit 1
+          fi
+          API_URL="${API_URL%/}"
+          for i in $(seq 1 18); do
+            if curl -fsS -o /dev/null --max-time 30 "$API_URL/api/health"; then echo "Server is awake"; break; fi
+            echo "Waiting for the server to wake up ($i)"
+            sleep 10
+          done
+          code=$(curl -sS -o result.json -w '%{http_code}' --max-time 900 -X POST -H "X-Backup-Key: $BACKUP_KEY" "$API_URL/api/backups/nightly" || echo 000)
+          jq -r '.message // empty' result.json 2>/dev/null || true
+          if [ "$code" != "200" ]; then echo "Backup did not finish (answer $code)"; exit 1; fi

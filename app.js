@@ -26,6 +26,7 @@ import exchangeRateRoutes from './routes/exchangeRateRoutes.js';
 import exportInvoiceRoutes from './routes/exportInvoiceRoutes.js';
 import backupRoutes from './routes/backupRoutes.js';
 import branchRoutes from './routes/branchRoutes.js';
+import importRoutes from './routes/importRoutes.js';
 import { isRestoring } from './utils/backup.js';
 import { notFound, errorHandler } from './middleware/errorHandler.js';
 
@@ -85,6 +86,7 @@ export function createApp() {
   app.use('/api/export-invoices', exportInvoiceRoutes);
   app.use('/api/backups', backupRoutes);
   app.use('/api/branches', branchRoutes);
+  app.use('/api/import', importRoutes);
 
   app.use(notFound);
   app.use(errorHandler);

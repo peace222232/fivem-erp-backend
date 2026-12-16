@@ -377,9 +377,12 @@ export const listBls = asyncHandler(async (req, res) => {
   res.json({ data, total, page, limit, pages: Math.max(Math.ceil(total / limit), 1) });
 });
 
-/** GET /api/bl/:id — the BL with its booking's details for the read-only boxes. */
-export const getBl = asyncHandler(async (req, res) => {
-  const bl = mongoose.isValidObjectId(req.params.id) && (await BillOfLading.findById(req.params.id).populate([
+/**
+ * One BL with its booking's details for the read-only boxes, in the branch being worked in.
+ * Import → Bill of Lading uses it too (inside the exporting branch), without the payment state.
+ */
+export async function blDetail(id, { withPayment = true } = {}) {
+  const bl = mongoose.isValidObjectId(id) && (await BillOfLading.findById(id).populate([
     { path: 'createdBy', select: 'name' },
     { path: 'updatedBy', select: 'name' },
   ]).lean());
@@ -391,7 +394,7 @@ export const getBl = asyncHandler(async (req, res) => {
   // Export → Vessel Sailing: how many of this BL's containers have sailed, and the last sail date.
   const sailedDates = boxes.map((c) => c.sailDate).filter(Boolean).sort((a, b) => a - b);
   const sailing = { total: boxes.length, sailed: sailedDates.length, date: sailedDates.at(-1) || null };
-  res.json({
+  return {
     ...bl,
     booking: booking && {
       _id: booking._id,
@@ -406,8 +409,13 @@ export const getBl = asyncHandler(async (req, res) => {
     cargoType: [...new Set(blLines.map((l) => l.containerStatus).filter(Boolean))].join(' / '),
     sailing,
     doTerms: blDoTerms(bl, booking),
-    payment: await blPaymentStatus(bl._id),
-  });
+    ...(withPayment ? { payment: await blPaymentStatus(bl._id) } : {}),
+  };
+}
+
+/** GET /api/bl/:id — the BL with its booking's details for the read-only boxes. */
+export const getBl = asyncHandler(async (req, res) => {
+  res.json(await blDetail(req.params.id));
 });
 
 const TEXT_FIELDS = [

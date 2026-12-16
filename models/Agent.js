@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { branchModel } from '../utils/branchModel.js';
 import { LOCATION_CODE_RE } from './Port.js';
 
 // Agent Master: an agent and the ports / ICDs it covers. A booking shows a place's agents only.
@@ -23,4 +24,4 @@ const agentSchema = new mongoose.Schema(
 agentSchema.index({ ports: 1 });
 agentSchema.index({ agentName: 1 });
 
-export default mongoose.model('Agent', agentSchema);
+export default branchModel('Agent', agentSchema);

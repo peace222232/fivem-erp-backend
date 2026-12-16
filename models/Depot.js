@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { branchModel } from '../utils/branchModel.js';
 import { PHONE_REGEX, EMAIL_REGEX } from '../utils/validators.js';
 
 // Optional: an empty value passes `match`.
@@ -22,4 +23,4 @@ const depotSchema = new mongoose.Schema(
 // The same depot name may be used once per location.
 depotSchema.index({ location: 1, name: 1 }, { unique: true });
 
-export default mongoose.model('Depot', depotSchema);
+export default branchModel('Depot', depotSchema);

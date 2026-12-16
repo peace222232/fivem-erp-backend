@@ -1,8 +1,11 @@
 import User, { ROLES } from '../models/User.js';
 import { asyncHandler, AppError } from '../middleware/asyncHandler.js';
 import { parseListQuery } from '../utils/listQuery.js';
+import { BRANCHES, BRANCH_CODES, userBranches } from '../utils/branches.js';
 
 // Employees (logins). Admin only. Logins are switched off, never deleted, so names on old records stay.
+// Logins are shared by all branches; each has branch ticks (Mumbai, Dubai…). Admin enters every branch.
+// The list shows the people who can enter the branch being worked in.
 const SEARCH = ['name', 'email', 'role'];
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -31,22 +34,41 @@ const checkRole = (v) => {
   return v;
 };
 
+/** The ticked branches from the form: known codes only, at least one. */
+const checkBranches = (v) => {
+  const list = [...new Set((Array.isArray(v) ? v : []).map((x) => String(x).toUpperCase()))];
+  const bad = list.find((c) => !BRANCHES[c]);
+  if (bad) throw new AppError(`Unknown branch ${bad}`);
+  if (!list.length) throw new AppError('Tick at least one branch (Mumbai or Dubai)');
+  return BRANCH_CODES.filter((c) => list.includes(c));
+};
+
+/** Who can enter a branch: every Admin, and everyone else with that branch ticked (Mumbai for old logins). */
+const inBranch = (code) =>
+  code === 'MUM'
+    ? { $or: [{ role: 'Admin' }, { branches: code }, { branches: { $exists: false } }, { branches: { $size: 0 } }] }
+    : { $or: [{ role: 'Admin' }, { branches: code }] };
+
 const view = (u) => ({
   _id: u._id,
   name: u.name,
   email: u.email,
   role: u.role,
+  branches: userBranches(u),
   isActive: u.isActive,
   createdAt: u.createdAt,
   updatedAt: u.updatedAt,
 });
 
 export const listUsers = asyncHandler(async (req, res) => {
-  const { filter, page, limit, skip } = parseListQuery(req.query, SEARCH);
+  const q = parseListQuery(req.query, SEARCH);
+  const { page, limit, skip } = q;
+  const here = req.branch ? inBranch(req.branch.code) : {};
+  const filter = req.branch ? { $and: [q.filter, here] } : q.filter;
   const [rows, total, counts] = await Promise.all([
     User.find(filter).sort({ isActive: -1, name: 1 }).collation({ locale: 'en' }).skip(skip).limit(limit),
     User.countDocuments(filter),
-    User.aggregate([{ $match: { isActive: true } }, { $group: { _id: '$role', n: { $sum: 1 } } }]),
+    User.aggregate([{ $match: { $and: [{ isActive: true }, here] } }, { $group: { _id: '$role', n: { $sum: 1 } } }]),
   ]);
   const roleCounts = Object.fromEntries(ROLES.map((r) => [r, counts.find((c) => c._id === r)?.n || 0]));
   res.json({ data: rows.map(view), total, page, limit, pages: Math.max(Math.ceil(total / limit), 1), roleCounts });
@@ -59,6 +81,8 @@ export const createUser = asyncHandler(async (req, res) => {
     email: cleanEmail(b.email),
     password: checkPassword(b.password),
     role: checkRole(b.role || 'Staff'),
+    // A new login gets the branch being worked in unless other branches are ticked.
+    branches: checkBranches(b.branches === undefined ? [req.branch?.code || 'MUM'] : b.branches),
     isActive: true,
   });
   res.status(201).json(view(user));
@@ -85,6 +109,7 @@ export const updateUser = asyncHandler(async (req, res) => {
   if (b.email !== undefined) user.email = cleanEmail(b.email);
   user.role = role;
   user.isActive = isActive;
+  if (b.branches !== undefined) user.branches = checkBranches(b.branches);
   await user.save();
   res.json(view(user));
 });

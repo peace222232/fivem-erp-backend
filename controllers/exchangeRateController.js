@@ -1,6 +1,6 @@
 import ExchangeRate from '../models/ExchangeRate.js';
 import { asyncHandler, AppError } from '../middleware/asyncHandler.js';
-import { blank, toDate, todayIndia, fmtDay } from '../utils/dates.js';
+import { blank, toDate, todayLocal, fmtDay } from '../utils/dates.js';
 
 const WHO = [
   { path: 'createdBy', select: 'name' },
@@ -23,7 +23,7 @@ const withFlag = (doc, day) => (doc ? { ...doc.toObject(), isSameDay: doc.date.g
 export const listRates = asyncHandler(async (req, res) => {
   const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
   const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 20, 1), 100);
-  const today = todayIndia();
+  const today = todayLocal();
   const [data, total, current] = await Promise.all([
     ExchangeRate.find({}).sort({ date: -1 }).skip((page - 1) * limit).limit(limit).populate(WHO),
     ExchangeRate.countDocuments({}),
@@ -34,14 +34,14 @@ export const listRates = asyncHandler(async (req, res) => {
 
 /** GET /current?date=YYYY-MM-DD (default today): the rate an invoice of that date uses. */
 export const currentRate = asyncHandler(async (req, res) => {
-  const day = toDate(req.query.date, 'Date') || todayIndia();
+  const day = toDate(req.query.date, 'Date') || todayLocal();
   res.json({ date: day, rate: withFlag(await rateOn(day), day) });
 });
 
 export const createRate = asyncHandler(async (req, res) => {
   const b = req.body || {};
-  const date = toDate(b.date, 'Date') || todayIndia();
-  if (date > todayIndia()) throw new AppError('The date cannot be in the future');
+  const date = toDate(b.date, 'Date') || todayLocal();
+  if (date > todayLocal()) throw new AppError('The date cannot be in the future');
   const usdInr = rateOf(b.usdInr);
   if (await ExchangeRate.exists({ date })) {
     throw new AppError(`A rate for ${fmtDay(date)} is already saved. Edit that one instead.`, 409);

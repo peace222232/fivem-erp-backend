@@ -2,7 +2,7 @@ import mongoose from 'mongoose';
 import Booking from '../models/Booking.js';
 import Container from '../models/Container.js';
 import { asyncHandler, AppError } from '../middleware/asyncHandler.js';
-import { toDate, todayIndia, fmtDay } from '../utils/dates.js';
+import { toDate, todayLocal, fmtDay } from '../utils/dates.js';
 
 // Export → Container Port IN: the day a container taken out of the depot reaches the port.
 // Left list: out of the depot, not at the port yet. Right list: at the port, not sailed yet.
@@ -23,7 +23,7 @@ export function pickIds(list, label) {
 export function pickDate(v, label) {
   const date = toDate(v, label);
   if (!date) throw new AppError(`${label} is required`);
-  if (date > todayIndia()) throw new AppError(`${label} cannot be in the future`);
+  if (date > todayLocal()) throw new AppError(`${label} cannot be in the future`);
   return date;
 }
 

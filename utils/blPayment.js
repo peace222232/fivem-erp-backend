@@ -1,6 +1,12 @@
 import ExportInvoice from '../models/ExportInvoice.js';
+import { currentBranch } from './branchModel.js';
 
-const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+/** ₹1,234.50 in Mumbai, AED 1,234.50 in Dubai. */
+const inr = (n) => {
+  const cur = currentBranch()?.currency || 'INR';
+  const v = Number(n || 0).toLocaleString(cur === 'INR' ? 'en-IN' : 'en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return cur === 'INR' ? `₹${v}` : `${cur} ${v}`;
+};
 
 /**
  * May this BL be RFS / SOB? Every invoice of the BL must be approved (Checker Y) and either

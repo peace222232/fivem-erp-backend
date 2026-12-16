@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { branchModel } from '../utils/branchModel.js';
 
 // Atomic sequence per key, used for auto codes like P0001 / C0001.
 const counterSchema = new mongoose.Schema({
@@ -6,7 +7,7 @@ const counterSchema = new mongoose.Schema({
   seq: { type: Number, default: 0 },
 });
 
-const Counter = mongoose.model('Counter', counterSchema);
+const Counter = branchModel('Counter', counterSchema);
 
 export async function nextCode(key, prefix, width = 4) {
   const { seq } = await Counter.findOneAndUpdate(

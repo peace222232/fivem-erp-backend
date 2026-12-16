@@ -7,7 +7,7 @@ import Counter from '../models/Counter.js';
 import ExportInvoice from '../models/ExportInvoice.js';
 import { blPaymentStatus } from '../utils/blPayment.js';
 import { asyncHandler, AppError } from '../middleware/asyncHandler.js';
-import { toDate, blank } from '../utils/dates.js';
+import { toDate, blank, branchTimeZone } from '../utils/dates.js';
 
 // Bill of Lading → Split or Merge BL (group a booking's Depot Out containers into BLs) and Bill of Lading (fill in, print).
 
@@ -49,9 +49,9 @@ export function polPart(code) {
   return c || 'XXX';
 }
 
-/** Month and year of `date` in India, e.g. December 2026 → 1226. */
+/** Month and year of `date` where the branch is, e.g. December 2026 → 1226. */
 export function mmyy(date = new Date()) {
-  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', month: '2-digit', year: '2-digit' }).formatToParts(date);
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: branchTimeZone(), month: '2-digit', year: '2-digit' }).formatToParts(date);
   const get = (t) => parts.find((p) => p.type === t).value;
   return `${get('month')}${get('year')}`;
 }

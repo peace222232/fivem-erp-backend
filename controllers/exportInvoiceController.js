@@ -1,5 +1,7 @@
 import mongoose from 'mongoose';
-import ExportInvoice, { PAY_TYPES, PAY_CURRENCIES, OUR_BANKS } from '../models/ExportInvoice.js';
+import ExportInvoice, { PAY_TYPES } from '../models/ExportInvoice.js';
+import { currentBranch } from '../utils/branchModel.js';
+import { BRANCHES } from '../utils/branches.js';
 import Agent from '../models/Agent.js';
 import BillOfLading from '../models/BillOfLading.js';
 import Booking from '../models/Booking.js';
@@ -8,7 +10,7 @@ import Vessel from '../models/Vessel.js';
 import IncomeCharge from '../models/IncomeCharge.js';
 import Counter from '../models/Counter.js';
 import { asyncHandler, AppError } from '../middleware/asyncHandler.js';
-import { blank, todayIndia, toDate } from '../utils/dates.js';
+import { blank, todayLocal, toDate } from '../utils/dates.js';
 import { calcLine, calcTotals, financialYear, yymm, blActOf, round2 } from '../utils/invoiceMath.js';
 import { rateOn } from './exchangeRateController.js';
 import { polPart } from './blController.js';
@@ -34,6 +36,13 @@ const BOOKING_POPULATE = [
 ];
 
 const isId = (v) => mongoose.isValidObjectId(v);
+
+// The branch being worked in: Mumbai bills GST in INR, Dubai bills VAT in AED.
+const br = () => currentBranch() || BRANCHES.MUM;
+const isVat = () => br().tax === 'VAT';
+const taxWord = () => (isVat() ? 'VAT' : 'GST');
+/** Money for messages: ₹1234.5 in Mumbai, AED 1234.5 in Dubai. */
+const cash = (n) => (br().currency === 'INR' ? `₹${n}` : `${br().currency} ${n}`);
 const groupKey = (size, type) => `${size || ''}|${type || ''}`;
 
 /** Container size/type groups on a BL, e.g. [{ size: '20', containerType: 'GP', qty: 2 }]. */
@@ -49,7 +58,7 @@ function blGroups(bl) {
 }
 
 const joinAddress = (p) =>
-  [p.address, p.address1, p.address2, [p.city, p.pincode].filter(Boolean).join(' - '), p.state].map((s) => String(s || '').trim()).filter(Boolean).join(', ');
+  [p.address, p.address1, p.address2, p.poBox ? `P.O. BOX ${p.poBox}` : '', [p.city, p.pincode].filter(Boolean).join(' - '), p.state, p.emirate].map((s) => String(s || '').trim()).filter(Boolean).join(', ');
 
 /** The vessel and voyage of a BL: the booking line of its first container. */
 async function blVoyage(bl, booking) {
@@ -95,9 +104,9 @@ async function blContext(blId) {
       partyCode: party.partyCode || '',
       partyName: party.partyName || '',
       partyAddress: joinAddress(party),
-      partyGstin: party.gstNo || '',
-      partyState: party.state || '',
-      partyStateCode: stateCode,
+      partyGstin: (isVat() ? party.trn : party.gstNo) || '',
+      partyState: (isVat() ? party.emirate : party.state) || '',
+      partyStateCode: isVat() ? '' : stateCode,
       shipper: bl.shipper || '',
       shipperAddress: bl.shipperAddress || '',
       vessel: line?.vessel?._id || line?.vessel || null,
@@ -114,7 +123,7 @@ async function blContext(blId) {
       grossWeight: bl.grossWeight || '',
       measurement: bl.measurement || '',
       containers: (bl.containers || []).map((c) => ({ containerNo: c.containerNo, size: c.size, containerType: c.containerType })),
-      gstType: stateCode && stateCode !== COMPANY_STATE_CODE ? 'IGST' : stateCode ? 'CGST+SGST' : 'IGST',
+      gstType: isVat() ? 'VAT' : stateCode && stateCode !== COMPANY_STATE_CODE ? 'IGST' : stateCode ? 'CGST+SGST' : 'IGST',
     },
   };
 }
@@ -129,7 +138,7 @@ function recalc(inv, { clearManual = false } = {}) {
   const ok = (inv.payments || []).filter((p) => p.status === 'APPROVED');
   const paid = round2(ok.reduce((s, p) => s + p.amount, 0));
   const tds = round2(ok.reduce((s, p) => s + p.tds, 0));
-  Object.assign(inv, calcTotals(inv.lines, paid, tds));
+  Object.assign(inv, calcTotals(inv.lines, paid, tds, { roundToWhole: inv.gstType !== 'VAT' }));
 }
 
 /** Charges cannot change once money has been received against them. */
@@ -163,7 +172,7 @@ async function invoiceView(inv) {
   const warnings = [];
   if (!bl) warnings.push('The BL of this invoice no longer exists.');
   else if (now !== then) warnings.push('The containers on the BL have changed since this invoice was made. Press "Update from BL".');
-  if (!doc.partyStateCode) warnings.push('The client has no State Code or GST No in Client Master, so IGST is used.');
+  if (doc.gstType !== 'VAT' && !doc.partyStateCode) warnings.push('The client has no State Code or GST No in Client Master, so IGST is used.');
   return { invoice: doc, charges, groups: bl ? blGroups(bl) : [], warnings };
 }
 
@@ -224,7 +233,7 @@ export const voyageInvoices = asyncHandler(async (req, res) => {
 
   const sailed = containers.map((c) => c.sailDate).filter(Boolean).sort((a, b) => a - b);
   const sob = bls.filter((b) => b.blType === 'SOB' && b.blDate).map((b) => b.blDate).sort((a, b) => a - b);
-  const today = todayIndia();
+  const today = todayLocal();
   const rate = await rateOn(today);
 
   res.json({
@@ -254,7 +263,7 @@ async function makeInvoice(blId, user, today, rate, freightCharge) {
   if (!ctx.groups.length) throw new AppError(`BL ${ctx.bl.blNo} has no containers`);
   if (await ExportInvoice.exists({ bl: ctx.bl._id, kind: 'MAIN' })) throw new AppError(`BL ${ctx.bl.blNo} already has an invoice`, 409);
 
-  const fy = financialYear(today);
+  const fy = financialYear(today, br().yearStartMonth);
   const { seq } = await Counter.findOneAndUpdate({ _id: `exportInvoice:${fy}` }, { $inc: { seq: 1 } }, { new: true, upsert: true });
   const inv = new ExportInvoice({
     ...ctx.snapshot,
@@ -276,7 +285,7 @@ async function makeInvoice(blId, user, today, rate, freightCharge) {
         code: freightCharge.code,
         description: freightCharge.description,
         unit: 'CONT',
-        sacCode: freightCharge.sacCode,
+        sacCode: isVat() ? '' : freightCharge.sacCode,
         currency: f.currency,
         exRate: rate.usdInr,
         size: g.size,
@@ -297,9 +306,9 @@ export const createInvoices = asyncHandler(async (req, res) => {
   const ids = [...new Set((Array.isArray(req.body?.blIds) ? req.body.blIds : []).map(String))];
   if (!ids.length || ids.some((id) => !isId(id))) throw new AppError('Choose the BLs to invoice');
   if (ids.length > 200) throw new AppError('Make at most 200 invoices at a time');
-  const today = todayIndia();
+  const today = todayLocal();
   const rate = await rateOn(today);
-  if (!rate) throw new AppError('There is no USD → INR rate yet. Accounts must enter it in Masters → Exchange Rate first.');
+  if (!rate) throw new AppError(`There is no USD → ${br().currency} rate yet. Accounts must enter it in Masters → Exchange Rate first.`);
   const freightCharge = await IncomeCharge.findOne({ isOceanFreight: true, isActive: true }).lean();
 
   const made = [];
@@ -352,11 +361,11 @@ export const saveLine = asyncHandler(async (req, res) => {
   if (!currency) throw new AppError('ct must be C or $');
   const qty = num(b.qty, 'Qty', { max: 9999, dp: 2 });
   const rate = num(b.rate, 'Rate', { max: 1e9, dp: 2 });
-  const gstPercent = num(b.gstPercent, 'GST %', { max: 40, dp: 2 });
+  const gstPercent = num(b.gstPercent, `${taxWord()} %`, { max: 40, dp: 2 });
   const exRate = currency === '$' ? num(b.exRate, 'Currency rate/$', { max: 1000, dp: 4 }) : 1;
   if (currency === '$' && rate > 0 && !exRate) throw new AppError('Enter the Currency rate/$ for a $ line');
   const manual = !blank(b.gstAmount);
-  const gstAmount = manual ? num(b.gstAmount, 'GST Amount', { max: 1e10, dp: 2 }) : 0;
+  const gstAmount = manual ? num(b.gstAmount, `${taxWord()} Amount`, { max: 1e10, dp: 2 }) : 0;
 
   const idx = inv.lines.findIndex((l) => String(l.charge) === String(charge._id) && l.size === size && l.containerType === containerType);
   if (!rate || !qty) {
@@ -367,7 +376,7 @@ export const saveLine = asyncHandler(async (req, res) => {
       code: charge.code,
       description: charge.description,
       unit: charge.unit,
-      sacCode: charge.sacCode,
+      sacCode: isVat() ? '' : charge.sacCode,
       currency,
       exRate,
       size,
@@ -379,7 +388,7 @@ export const saveLine = asyncHandler(async (req, res) => {
       gstManual: manual,
     };
     const done = calcLine(line, inv.gstType);
-    if (manual && gstAmount > done.amount) throw new AppError('GST Amount cannot be more than the Amount');
+    if (manual && gstAmount > done.amount) throw new AppError(`${taxWord()} Amount cannot be more than the Amount`);
     if (idx >= 0) inv.lines.splice(idx, 1, done);
     else inv.lines.push(done);
   }
@@ -487,9 +496,10 @@ const canCheck = (user) => user.role === 'Admin' || user.role === 'Accounts';
 export const paymentOptions = asyncHandler(async (_req, res) => {
   const agents = await Agent.find().select('agentCode agentName').sort({ agentCode: 1 }).lean();
   res.json({
-    banks: OUR_BANKS,
+    banks: br().banks,
     branches: agents.map((a) => ({ code: a.agentCode, name: a.agentName })),
-    currencies: PAY_CURRENCIES,
+    currencies: br().payCurrencies,
+    tds: !isVat(), // TDS is Indian; Dubai payments have none
     payTypes: PAY_TYPES,
   });
 });
@@ -504,15 +514,17 @@ export const addPayment = asyncHandler(async (req, res) => {
   const inv = await findOr404(req.params.id);
   needApproved(inv);
   const b = req.body || {};
-  const payDate = toDate(b.payDate, 'Payment Date') || todayIndia();
-  if (payDate > todayIndia()) throw new AppError('Payment Date cannot be in the future');
+  const payDate = toDate(b.payDate, 'Payment Date') || todayLocal();
+  if (payDate > todayLocal()) throw new AppError('Payment Date cannot be in the future');
   if (!PAY_TYPES.includes(b.payType)) throw new AppError(`Payment Type must be ${PAY_TYPES.join(', ')}`);
-  const currency = b.currency || 'INR';
-  if (!PAY_CURRENCIES.includes(currency)) throw new AppError('Currency must be INR or USD');
+  if (isVat() && b.payType === 'UPI') throw new AppError('UPI is not used in Dubai. Choose Cash, Cheque or Bank transfer.');
+  const currency = b.currency || br().currency;
+  if (!br().payCurrencies.includes(currency)) throw new AppError(`Currency must be ${br().payCurrencies.join(' or ')}`);
   const fxRate = currency === 'USD' ? num(b.fxRate, 'EX.Rate', { max: 1000, dp: 4 }) : 1;
   if (!fxRate) throw new AppError('Enter the EX.Rate for a USD payment');
   const amountFc = num(b.amount, 'Payment Amount', { dp: 2 });
   const tdsFc = num(b.tds, 'TDS Amount', { dp: 2 });
+  if (isVat() && tdsFc) throw new AppError('There is no TDS in Dubai. Leave the TDS Amount empty.');
   if (amountFc + tdsFc <= 0) throw new AppError('Enter the Payment Amount or the TDS Amount');
   const amount = round2(amountFc * fxRate);
   const tds = round2(tdsFc * fxRate);
@@ -521,11 +533,11 @@ export const addPayment = asyncHandler(async (req, res) => {
   const room = round2(inv.actualTotal - entered);
   if (round2(amount + tds) > room) {
     const waiting = inv.payments.some((p) => p.status === 'PENDING') ? ' (counting payments waiting for check)' : '';
-    throw new AppError(`Payment + TDS (₹${round2(amount + tds)}) is more than what is left to pay: ₹${room}${waiting}`);
+    throw new AppError(`Payment + TDS (${cash(round2(amount + tds))}) is more than what is left to pay: ${cash(room)}${waiting}`);
   }
 
   const bankInfo = cleanText(b.bankInfo, 40);
-  if (bankInfo && !OUR_BANKS.some((x) => x.code === bankInfo)) throw new AppError('Choose a Bank Info from the list');
+  if (bankInfo && !br().banks.some((x) => x.code === bankInfo)) throw new AppError('Choose a Bank Info from the list');
   const otherBranch = cleanText(b.otherBranch, 12);
   if (otherBranch && !(await Agent.exists({ agentCode: otherBranch }))) throw new AppError('Choose an Other Branch from the list');
 
@@ -562,7 +574,7 @@ export const addPayment = asyncHandler(async (req, res) => {
   }
   if (p.accountNo && !/^[A-Z0-9-]{4,30}$/.test(p.accountNo)) throw new AppError('A/c No may only use letters and digits');
 
-  const fy = financialYear(payDate);
+  const fy = financialYear(payDate, br().yearStartMonth);
   const { seq } = await Counter.findOneAndUpdate({ _id: `invoicePayment:${fy}` }, { $inc: { seq: 1 } }, { new: true, upsert: true });
   p.vocNo = `RCP/${fy}/${String(seq).padStart(4, '0')}`;
   inv.payments.push(p);
@@ -596,7 +608,7 @@ export const approvePayments = asyncHandler(async (req, res) => {
   recalc(inv);
   inv.updatedBy = req.user._id;
   await inv.save();
-  const left = inv.balanceAmount > 0 ? ` Balance ₹${inv.balanceAmount.toFixed(2)}.` : ' The invoice is fully paid.';
+  const left = inv.balanceAmount > 0 ? ` Balance ${cash(inv.balanceAmount.toFixed(2))}.` : ' The invoice is fully paid.';
   res.json({ message: `Approved ${chosen.map((p) => p.vocNo).join(', ')}.${left}`, ...(await invoiceView(inv)) });
 });
 

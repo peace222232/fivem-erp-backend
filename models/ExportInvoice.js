@@ -1,15 +1,14 @@
 import mongoose from 'mongoose';
+import { branchModel } from '../utils/branchModel.js';
 import { UNITS, CHARGE_CURRENCIES } from './IncomeCharge.js';
 
 const { ObjectId } = mongoose.Schema.Types;
 
 export const CREDIT_STATUSES = ['NO CREDIT', 'CREDIT'];
-export const GST_TYPES = ['CGST+SGST', 'IGST'];
+export const GST_TYPES = ['CGST+SGST', 'IGST', 'VAT']; // VAT: Dubai, one VAT % per line, no split
 export const PAY_TYPES = ['CHEQUE', 'NEFT/RTGS', 'UPI', 'CASH'];
-export const PAY_CURRENCIES = ['INR', 'USD'];
+export const PAY_CURRENCIES = ['INR', 'USD', 'AED']; // each branch offers its own two (see utils/branches.js)
 export const PAY_STATUSES = ['PENDING', 'APPROVED'];
-// FIVEM's own bank accounts, for "Bank Info" (which account received the money).
-export const OUR_BANKS = [{ code: 'ICICI-CHEMBUR', label: 'ICICI BANK – CHEMBUR BRANCH – A/C 109805003079' }];
 
 const text = (max = 100) => ({ type: String, trim: true, maxlength: max, default: '' });
 const money = { type: Number, default: 0 };
@@ -27,14 +26,14 @@ const lineSchema = new mongoose.Schema(
     unit: { type: String, enum: UNITS, default: 'CONT' },
     sacCode: text(6),
     currency: { type: String, enum: CHARGE_CURRENCIES, default: 'C' }, // "ct New": C = INR, $ = USD
-    exRate: { ...money, default: 1 }, // INR for 1 USD, used when currency is $
+    exRate: { ...money, default: 1 }, // local currency for 1 USD (INR / AED), used when currency is $
     size: text(4),
     containerType: text(6),
     qty: { ...money, min: [0, 'Qty cannot be negative'] },
     rate: { ...money, min: [0, 'Rate cannot be negative'] },
-    amount: money, // taxable value in INR
-    gstPercent: money,
-    gstAmount: money,
+    amount: money, // taxable value in the branch's currency (INR in Mumbai, AED in Dubai)
+    gstPercent: money, // GST % in Mumbai, VAT % (typed per line, e.g. 5 or 0) in Dubai
+    gstAmount: money, // the GST or VAT amount
     gstManual: { type: Boolean, default: false }, // GST Amount typed by hand on this line
     cgstPercent: money,
     cgstAmount: money,
@@ -76,7 +75,7 @@ const paymentSchema = new mongoose.Schema(
     accountNo: text(30),
     bankBranch: text(80),
     refNo: text(40),
-    bankInfo: text(40), // which FIVEM bank account received it (code from OUR_BANKS)
+    bankInfo: text(40), // which FIVEM bank account received it (code from the branch's banks in utils/branches.js)
     otherBranch: text(12), // agent code of the branch that collected it, if not the invoice's branch
     remarks: text(200),
     // Payments saved before the checking step existed were entered by Accounts, so they count as approved.
@@ -100,7 +99,7 @@ const exportInvoiceSchema = new mongoose.Schema(
     doNo: text(30),
 
     invoiceNo: { type: Number, required: true }, // runs 1, 2, 3… in each financial year
-    financialYear: { type: String, required: true }, // e.g. 2627 = April 2026 to March 2027
+    financialYear: { type: String, required: true }, // Mumbai: 2627 = April 2026 to March 2027; Dubai: 2026
     invAct: { type: String, required: true, unique: true }, // branch + YYMM + invoice no, e.g. NSA2612001
     invoiceDate: { type: Date, required: true },
     issueDate: { type: Date, default: null }, // BL date of issue
@@ -110,8 +109,8 @@ const exportInvoiceSchema = new mongoose.Schema(
     partyCode: text(20),
     partyName: text(200),
     partyAddress: text(800),
-    partyGstin: text(15),
-    partyState: text(60),
+    partyGstin: text(15), // GSTIN in Mumbai, TRN in Dubai
+    partyState: text(60), // state in Mumbai, emirate in Dubai
     partyStateCode: text(2),
     shipper: text(150),
     shipperAddress: text(600),
@@ -134,7 +133,7 @@ const exportInvoiceSchema = new mongoose.Schema(
       default: [],
     },
 
-    exRate: { ...money, default: 0 }, // USD → INR rate of the invoice date (Exchange Rate master)
+    exRate: { ...money, default: 0 }, // USD → INR (Mumbai) or USD → AED (Dubai) rate of the invoice date (Exchange Rate master)
     gstType: { type: String, enum: GST_TYPES, default: 'CGST+SGST' },
     lines: { type: [lineSchema], default: [] },
 
@@ -145,7 +144,7 @@ const exportInvoiceSchema = new mongoose.Schema(
     igstAmount: money,
     totalAmount: money, // amount + GST
     roundOff: money,
-    actualTotal: money, // rounded to the rupee
+    actualTotal: money, // rounded to the rupee in Mumbai; Dubai keeps the fils
 
     // Payments received (entered by Accounts or Admin); the three totals below are their sums.
     payments: { type: [paymentSchema], default: [] },
@@ -174,4 +173,4 @@ exportInvoiceSchema.index({ bl: 1, kind: 1 }, { unique: true });
 exportInvoiceSchema.index({ vessel: 1, voyage: 1 });
 exportInvoiceSchema.index({ 'lines.charge': 1 });
 
-export default mongoose.model('ExportInvoice', exportInvoiceSchema);
+export default branchModel('ExportInvoice', exportInvoiceSchema);

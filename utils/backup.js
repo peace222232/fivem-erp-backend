@@ -2,12 +2,17 @@ import mongoose from 'mongoose';
 import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate';
 import BackupLog from '../models/BackupLog.js';
 import { AppError } from '../middleware/asyncHandler.js';
+import { connectionFor } from './branchModel.js';
+import { BRANCH_CODES, BRANCHES, DEFAULT_BRANCH } from './branches.js';
 import { driveConfigured, uploadBackup, listBackups, downloadBackup, trashBackup } from './googleDrive.js';
 
 const { EJSON } = mongoose.mongo.BSON;
 
 export const APP_NAME = 'FIVEM ERP';
-const FORMAT = 1;
+// Format 1: one database (before branches). Format 2: the main database (Mumbai + logins) in data/, and every
+// other branch's database in branches/<code>/ (e.g. branches/DXB/ for Dubai).
+const FORMAT = 2;
+const READABLE_FORMATS = [1, 2];
 const DAY = 24 * 60 * 60 * 1000;
 export const KEEP_DAYS = 30;
 export const KEEP_MONTHS = 12;
@@ -34,34 +39,53 @@ export function fileNameFor(kind, at = new Date()) {
   return `FIVEM-backup-${p.year}-${p.month}-${p.day}-${p.hour}${p.minute}${kind === 'nightly' ? '' : `-${kind}`}.zip`;
 }
 
-async function collectionNames() {
-  const list = await mongoose.connection.db.listCollections({}, { nameOnly: true }).toArray();
+/** Every database in a backup: Mumbai's (the main one, which also holds the logins) and each other branch's. */
+const parts = () =>
+  BRANCH_CODES.map((code) =>
+    code === DEFAULT_BRANCH
+      ? { code, prefix: 'data/', db: mongoose.connection.db }
+      : { code, prefix: `branches/${code}/`, db: connectionFor(code).db }
+  );
+
+async function collectionNames(db = mongoose.connection.db) {
+  const list = await db.listCollections({}, { nameOnly: true }).toArray();
   return list.map((c) => c.name).filter((n) => !n.startsWith('system.') && !SKIP.has(n)).sort();
 }
 
 /** Every table as one JSON file in a zip, in MongoDB's exact JSON form so dates and ids come back as they were. */
 async function makeArchive(kind, user) {
-  const db = mongoose.connection.db;
-  const names = await collectionNames();
   const files = {};
-  const counts = {};
-  for (const name of names) {
-    const docs = await db.collection(name).find({}).toArray();
-    counts[name] = docs.length;
-    files[`data/${name}.json`] = strToU8(EJSON.stringify(docs, { relaxed: false }));
+  const info = {};
+  let records = 0;
+  for (const { code, prefix, db } of parts()) {
+    const names = await collectionNames(db);
+    const counts = {};
+    for (const name of names) {
+      const docs = await db.collection(name).find({}).toArray();
+      counts[name] = docs.length;
+      records += docs.length;
+      files[`${prefix}${name}.json`] = strToU8(EJSON.stringify(docs, { relaxed: false }));
+    }
+    info[code] = { branch: BRANCHES[code].name, database: db.databaseName, collections: names, counts };
   }
+  const main = info[DEFAULT_BRANCH];
+  const branches = Object.fromEntries(Object.entries(info).filter(([code]) => code !== DEFAULT_BRANCH));
   const at = new Date();
   files['backup-info.json'] = strToU8(
-    JSON.stringify({ app: APP_NAME, format: FORMAT, kind, createdAt: at.toISOString(), createdBy: user?.name || 'Nightly backup', database: db.databaseName, collections: names, counts }, null, 2)
+    JSON.stringify(
+      { app: APP_NAME, format: FORMAT, kind, createdAt: at.toISOString(), createdBy: user?.name || 'Nightly backup', database: main.database, collections: main.collections, counts: main.counts, branches },
+      null,
+      2
+    )
   );
   files['README.txt'] = strToU8(
     [
       `${APP_NAME} backup made ${at.toISOString()} (${kind}).`,
-      'Each file in the data folder is one table of the database, in MongoDB Extended JSON.',
+      'Each file in the data folder is one table of the Mumbai database (which also holds the logins);',
+      'each folder under branches is another branch (DXB = Dubai). Files are in MongoDB Extended JSON.',
       'To put it back, open FIVEM as Admin, go to Backups and press Restore on this copy.',
     ].join('\r\n')
   );
-  const records = Object.values(counts).reduce((a, b) => a + b, 0);
   return { bytes: zipSync(files, { level: 6 }), records, at };
 }
 
@@ -152,28 +176,42 @@ function readArchive(bytes) {
   } catch {
     throw new AppError('This zip is not a FIVEM backup (backup-info.json is missing)');
   }
-  if (info.app !== APP_NAME || info.format !== FORMAT || !Array.isArray(info.collections)) {
+  if (info.app !== APP_NAME || !READABLE_FORMATS.includes(info.format) || !Array.isArray(info.collections)) {
     throw new AppError('This zip is not a FIVEM backup this version can restore');
   }
-  const tables = {};
-  for (const name of info.collections) {
-    if (!/^[\w.-]{1,100}$/.test(name) || name.startsWith('system.') || SKIP.has(name)) throw new AppError(`The backup has a table this app will not restore (${name})`);
-    const raw = files[`data/${name}.json`];
-    if (!raw) throw new AppError(`The backup is incomplete: the ${name} table is missing`);
-    let docs;
-    try {
-      docs = EJSON.parse(strFromU8(raw), { relaxed: false });
-    } catch {
-      throw new AppError(`The ${name} table in the backup is damaged`);
+  const readTables = (names, prefix, where) => {
+    if (!Array.isArray(names)) throw new AppError(`The backup's list of ${where} tables is damaged`);
+    const tables = {};
+    for (const name of names) {
+      if (typeof name !== 'string' || !/^[\w.-]{1,100}$/.test(name) || name.startsWith('system.') || SKIP.has(name)) {
+        throw new AppError(`The backup has a table this app will not restore (${String(name).slice(0, 100)})`);
+      }
+      const raw = files[`${prefix}${name}.json`];
+      if (!raw) throw new AppError(`The backup is incomplete: the ${where} ${name} table is missing`);
+      let docs;
+      try {
+        docs = EJSON.parse(strFromU8(raw), { relaxed: false });
+      } catch {
+        throw new AppError(`The ${where} ${name} table in the backup is damaged`);
+      }
+      if (!Array.isArray(docs)) throw new AppError(`The ${where} ${name} table in the backup is damaged`);
+      tables[name] = docs;
     }
-    if (!Array.isArray(docs)) throw new AppError(`The ${name} table in the backup is damaged`);
-    tables[name] = docs;
+    return tables;
+  };
+  // byBranch: code -> tables. A format 1 copy was made before Dubai existed, so Dubai is empty in it.
+  const byBranch = { [DEFAULT_BRANCH]: readTables(info.collections, 'data/', BRANCHES[DEFAULT_BRANCH].name) };
+  const listed = info.format >= 2 && info.branches && typeof info.branches === 'object' ? info.branches : {};
+  for (const code of BRANCH_CODES) {
+    if (code === DEFAULT_BRANCH) continue;
+    byBranch[code] = listed[code] ? readTables(listed[code].collections, `branches/${code}/`, BRANCHES[code].name) : {};
   }
+  const tables = byBranch[DEFAULT_BRANCH];
   // Restoring a copy with no working Admin would lock everyone out of these screens.
   if (!(tables.users || []).some((u) => u.role === 'Admin' && u.isActive !== false)) {
     throw new AppError('This backup has no active Admin login, so it cannot be restored');
   }
-  return { info, tables };
+  return { info, byBranch };
 }
 
 /**
@@ -187,20 +225,21 @@ export async function runRestore(fileId, user) {
   try {
     const file = await downloadBackup(fileId);
     fileName = file.name;
-    const { info, tables } = readArchive(file.bytes);
+    const { info, byBranch } = readArchive(file.bytes);
 
     const safety = await backupNow('before-restore', user);
 
-    const db = mongoose.connection.db;
-    const now = await collectionNames();
     let records = 0;
-    // Tables that did not exist at backup time are emptied, so everything matches that moment.
-    for (const name of now) if (!tables[name]) await db.collection(name).deleteMany({});
-    for (const [name, docs] of Object.entries(tables)) {
-      const col = db.collection(name);
-      await col.deleteMany({});
-      for (let i = 0; i < docs.length; i += 500) await col.insertMany(docs.slice(i, i + 500), { ordered: true });
-      records += docs.length;
+    for (const { code, db } of parts()) {
+      const tables = byBranch[code] || {};
+      // Tables that did not exist at backup time are emptied, so everything matches that moment.
+      for (const name of await collectionNames(db)) if (!tables[name]) await db.collection(name).deleteMany({});
+      for (const [name, docs] of Object.entries(tables)) {
+        const col = db.collection(name);
+        await col.deleteMany({});
+        for (let i = 0; i < docs.length; i += 500) await col.insertMany(docs.slice(i, i + 500), { ordered: true });
+        records += docs.length;
+      }
     }
     await BackupLog.create({ action: 'restore', status: 'ok', fileName, fileId, records, by: user._id });
     return { fileName, backupTime: info.createdAt, records, safetyCopy: safety.fileName };

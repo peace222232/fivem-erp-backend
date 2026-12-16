@@ -1,6 +1,8 @@
 import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
 import { AppError, asyncHandler } from './asyncHandler.js';
+import { BRANCHES, userBranches } from '../utils/branches.js';
+import { runInBranch } from '../utils/branchModel.js';
 
 export const protect = asyncHandler(async (req, _res, next) => {
   const header = req.headers.authorization || '';
@@ -20,7 +22,17 @@ export const protect = asyncHandler(async (req, _res, next) => {
     throw new AppError('Your password was changed, please log in again', 401);
   }
   req.user = user;
-  next();
+
+  // The branch the screen is working in. Branch data (bookings, masters, BLs…) is only reachable inside one.
+  const code = String(req.get('x-branch') || '').trim().toUpperCase();
+  if (!code) return next();
+  // details 'CHOOSE_BRANCH' tells the screens to go back to Select Branch.
+  if (!BRANCHES[code]) throw new AppError('Unknown branch. Choose the branch again.', 400, 'CHOOSE_BRANCH');
+  if (!userBranches(user).includes(code)) {
+    throw new AppError(`You do not have access to ${BRANCHES[code].name}. Choose another branch.`, 403, 'CHOOSE_BRANCH');
+  }
+  req.branch = BRANCHES[code];
+  return runInBranch(code, () => next());
 });
 
 export const authorize = (...roles) => (req, _res, next) => {

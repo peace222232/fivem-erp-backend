@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { branchModel } from '../utils/branchModel.js';
 import { SIZES, CONTAINER_TYPES, BL_PREFIX_LINE } from './Booking.js';
 import { containerNoProblem } from '../utils/validators.js';
 
@@ -69,4 +70,4 @@ containerSchema.index({ status: 1, depot: 1, size: 1, containerType: 1 });
 containerSchema.index({ booking: 1, bookingLine: 1 });
 containerSchema.index({ status: 1, portInDate: 1, sailDate: 1 });
 
-export default mongoose.model('Container', containerSchema);
+export default branchModel('Container', containerSchema);

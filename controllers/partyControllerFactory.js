@@ -2,11 +2,13 @@ import bcrypt from 'bcryptjs';
 import { asyncHandler, AppError } from '../middleware/asyncHandler.js';
 import { nextCode } from '../models/Counter.js';
 import { validateParty } from '../utils/validators.js';
+import { currentBranch } from '../utils/branchModel.js';
+import { EMIRATES } from '../utils/branches.js';
 import { parseListQuery, paginate, pick } from '../utils/listQuery.js';
 
 const COMMON_FIELDS = [
   'contactPerson', 'mobileNo', 'panNo', 'address', 'address1', 'address2',
-  'city', 'pincode', 'state', 'stateCode', 'country', 'email1', 'email2', 'gstNo', 'mail',
+  'city', 'pincode', 'state', 'stateCode', 'country', 'email1', 'email2', 'gstNo', 'mail', 'trn', 'emirate', 'poBox',
 ];
 
 /**
@@ -16,7 +18,7 @@ const COMMON_FIELDS = [
  */
 export function makePartyController({ Model, codeField, nameField, prefix, label, extraFields = [] }) {
   const editable = [nameField, ...COMMON_FIELDS, ...extraFields];
-  const searchFields = [codeField, nameField, 'contactPerson', 'city', 'email1', 'mobileNo', 'gstNo'];
+  const searchFields = [codeField, nameField, 'contactPerson', 'city', 'email1', 'mobileNo', 'gstNo', 'trn'];
 
   const findOr404 = async (id, select) => {
     const doc = await Model.findById(id).select(select || '');
@@ -25,7 +27,8 @@ export function makePartyController({ Model, codeField, nameField, prefix, label
   };
 
   const checkPartyErrors = (data) => {
-    const errors = validateParty(data);
+    const branch = currentBranch();
+    const errors = validateParty(data, { defaultCountry: branch?.country || 'India', emirates: EMIRATES });
     if (errors.length) throw new AppError(errors.join(', '), 400, errors);
   };
 

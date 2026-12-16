@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
+import { BRANCH_CODES, userBranches } from '../utils/branches.js';
 
 // Accounts = everything Staff can do, plus invoice approval, payments and exchange rates.
 export const ROLES = ['Admin', 'Staff', 'Accounts'];
@@ -11,6 +12,11 @@ const userSchema = new mongoose.Schema(
     password: { type: String, required: true, minlength: 6, select: false },
     role: { type: String, enum: { values: ROLES, message: 'Role must be Admin, Staff or Accounts' }, default: 'Staff' },
     isActive: { type: Boolean, default: true },
+    // Branches this login may enter (Admin enters all of them whatever is ticked here).
+    branches: {
+      type: [{ type: String, enum: { values: BRANCH_CODES, message: 'Unknown branch' } }],
+      default: ['MUM'],
+    },
     // Set when the password changes; logins made before it stop working.
     passwordChangedAt: { type: Date, default: null },
   },
@@ -29,7 +35,7 @@ userSchema.methods.matchPassword = function matchPassword(plain) {
 };
 
 userSchema.methods.toSafeJSON = function toSafeJSON() {
-  return { id: this._id, name: this.name, email: this.email, role: this.role, isActive: this.isActive };
+  return { id: this._id, name: this.name, email: this.email, role: this.role, isActive: this.isActive, branches: userBranches(this) };
 };
 
 export default mongoose.model('User', userSchema);

@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { branchModel } from '../utils/branchModel.js';
 
 const { ObjectId } = mongoose.Schema.Types;
 
@@ -156,4 +157,4 @@ bookingSchema.index({ doNo: 1 }, { unique: true, partialFilterExpression: { doNo
 bookingSchema.index({ bookingDate: -1, createdAt: -1 });
 bookingSchema.index({ bookingParty: 1 });
 
-export default mongoose.model('Booking', bookingSchema);
+export default branchModel('Booking', bookingSchema);

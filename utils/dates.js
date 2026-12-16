@@ -1,4 +1,5 @@
 import { AppError } from '../middleware/asyncHandler.js';
+import { currentBranch } from './branchModel.js';
 
 export const blank = (v) => v === undefined || v === null || (typeof v === 'string' && v.trim() === '');
 
@@ -11,9 +12,12 @@ export function toDate(v, label) {
   return d;
 }
 
-/** Today's date in India, as midnight UTC like toDate() stores dates. */
-export function todayIndia() {
-  return toDate(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date()), 'Today');
+/** The time zone of the branch being worked in (India when there is none). */
+export const branchTimeZone = () => currentBranch()?.timeZone || 'Asia/Kolkata';
+
+/** Today's date where the branch is (India for Mumbai, UAE for Dubai), as midnight UTC like toDate() stores dates. */
+export function todayLocal() {
+  return toDate(new Intl.DateTimeFormat('en-CA', { timeZone: branchTimeZone() }).format(new Date()), 'Today');
 }
 
 /** dd-mm-yyyy of a stored date, for messages. */

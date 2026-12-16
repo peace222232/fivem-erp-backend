@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { branchModel } from '../utils/branchModel.js';
 
 /** Who a person is available as in bookings: salesperson, pricing person, or both. */
 export const ROLES = ['Salesperson', 'Pricing', 'Both'];
@@ -37,4 +38,4 @@ const salesPricingSchema = new mongoose.Schema(
 
 salesPricingSchema.index({ name: 1 });
 
-export default mongoose.model('SalesPricingPerson', salesPricingSchema);
+export default branchModel('SalesPricingPerson', salesPricingSchema);

@@ -14,11 +14,15 @@ export const partyFields = {
   pincode: str,
   state: str,
   stateCode: str,
-  country: { type: String, trim: true, default: 'India' },
+  country: { type: String, trim: true, default: 'India' }, // set to the branch's country when left blank
   email1: { ...str, lowercase: true },
   email2: { ...str, lowercase: true },
   gstNo: { ...str, uppercase: true },
   mail: { type: Boolean, default: true },
+  // Dubai (UAE) parties: VAT Tax Registration Number, emirate and P.O. Box in place of GSTIN, state and PIN.
+  trn: str,
+  emirate: str,
+  poBox: str,
 
   // Customer portal login. User ID is the party / consignee code.
   portalUserId: { type: String, trim: true },

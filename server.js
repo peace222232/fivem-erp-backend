@@ -2,6 +2,8 @@ import 'dotenv/config';
 import { connectDB } from './config/db.js';
 import { createApp } from './app.js';
 import { loadPortsAndAgents } from './seed/portsAgents.js';
+import { initBranches, runInBranch } from './utils/branchModel.js';
+import User from './models/User.js';
 
 if (!process.env.JWT_SECRET) {
   console.error('JWT_SECRET is not set. Copy .env.example to .env and fill it in.');
@@ -12,8 +14,16 @@ const PORT = process.env.PORT || 5000;
 
 connectDB()
   .then(async () => {
-    // First start only: fill the empty Port / Agent masters. A failure here must not stop the API.
-    await loadPortsAndAgents().catch((err) => console.error('Could not load starting ports/agents:', err.message));
+    // Each branch has its own database; this opens them and builds their indexes.
+    await initBranches();
+    // Logins made before branches existed belong to Mumbai.
+    await User.updateMany({ branches: { $exists: false } }, { $set: { branches: ['MUM'] } });
+    // First start only: fill the empty Port / Agent masters (Dubai starts with the ports only).
+    // A failure here must not stop the API.
+    await runInBranch('MUM', () => loadPortsAndAgents()).catch((err) => console.error('Could not load starting ports/agents:', err.message));
+    await runInBranch('DXB', () => loadPortsAndAgents(console.log, { withAgents: false })).catch((err) =>
+      console.error('Could not load Dubai starting ports:', err.message)
+    );
     createApp().listen(PORT, () => console.log(`FIVEM SHIPPING API running on port ${PORT}`));
   })
   .catch((err) => {

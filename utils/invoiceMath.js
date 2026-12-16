@@ -1,4 +1,4 @@
-// Money maths for export invoices. Amounts are INR, rounded to paise half-up (as on the sample invoice).
+// Money maths for export invoices. Amounts are in the branch's currency (INR / AED), rounded half-up to 2 decimals.
 
 /** Half-up to 2 decimals without binary surprises (8038.325 → 8038.33). */
 export function round2(n) {
@@ -17,7 +17,10 @@ export function calcLine(line, gstType) {
   l.amount = round2((Number(l.rate) || 0) * (Number(l.qty) || 0) * fx);
   const pct = Number(l.gstPercent) || 0;
   Object.assign(l, { cgstPercent: 0, cgstAmount: 0, sgstPercent: 0, sgstAmount: 0, igstPercent: 0, igstAmount: 0 });
-  if (gstType === 'IGST') {
+  if (gstType === 'VAT') {
+    // Dubai: one VAT amount per line, not split.
+    l.gstAmount = l.gstManual ? round2(l.gstAmount) : round2((l.amount * pct) / 100);
+  } else if (gstType === 'IGST') {
     l.gstAmount = l.gstManual ? round2(l.gstAmount) : round2((l.amount * pct) / 100);
     l.igstPercent = pct;
     l.igstAmount = l.gstAmount;
@@ -33,13 +36,13 @@ export function calcLine(line, gstType) {
   return l;
 }
 
-/** Invoice totals from its lines; the actual total is rounded to the rupee. */
-export function calcTotals(lines, paid = 0, tds = 0) {
+/** Invoice totals from its lines; the actual total is rounded to the rupee unless roundToWhole is false (Dubai). */
+export function calcTotals(lines, paid = 0, tds = 0, { roundToWhole = true } = {}) {
   const sum = (k) => round2(lines.reduce((s, l) => s + (Number(l[k]) || 0), 0));
   const amount = sum('amount');
   const gstAmount = sum('gstAmount');
   const totalAmount = round2(amount + gstAmount);
-  const actualTotal = Math.round(totalAmount);
+  const actualTotal = roundToWhole ? Math.round(totalAmount) : totalAmount;
   return {
     amount,
     gstAmount,
@@ -55,8 +58,12 @@ export function calcTotals(lines, paid = 0, tds = 0) {
   };
 }
 
-/** Indian financial year of a stored date (midnight UTC): April 2026 – March 2027 → "2627". */
-export function financialYear(d) {
+/**
+ * Numbering year of a stored date (midnight UTC). Mumbai (starts April): April 2026 – March 2027 → "2627".
+ * Dubai (calendar year, startMonth 0): 2026 → "2026".
+ */
+export function financialYear(d, startMonth = 3) {
+  if (startMonth === 0) return String(d.getUTCFullYear());
   const y = d.getUTCFullYear() % 100;
   const start = d.getUTCMonth() >= 3 ? y : (y + 99) % 100;
   return `${String(start).padStart(2, '0')}${String((start + 1) % 100).padStart(2, '0')}`;

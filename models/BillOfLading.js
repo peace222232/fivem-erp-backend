@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { branchModel } from '../utils/branchModel.js';
 import { CONTAINER_STATUSES } from './Booking.js';
 
 const { ObjectId } = mongoose.Schema.Types;
@@ -109,4 +110,4 @@ billOfLadingSchema.pre('validate', function holdNeedsNote(next) {
 billOfLadingSchema.index({ 'containers.container': 1 }, { unique: true, partialFilterExpression: { 'containers.container': { $exists: true } } });
 billOfLadingSchema.index({ createdAt: -1 });
 
-export default mongoose.model('BillOfLading', billOfLadingSchema);
+export default branchModel('BillOfLading', billOfLadingSchema);

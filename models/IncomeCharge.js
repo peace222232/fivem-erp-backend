@@ -1,7 +1,8 @@
 import mongoose from 'mongoose';
+import { branchModel } from '../utils/branchModel.js';
 
 export const UNITS = ['CONT', 'DOCS']; // CONT = per container, DOCS = once per BL
-export const CHARGE_CURRENCIES = ['C', '$']; // C = local currency (INR), $ = US dollar
+export const CHARGE_CURRENCIES = ['C', '$']; // C = the branch's own currency (INR in Mumbai, AED in Dubai), $ = US dollar
 export const CHARGE_CODE_RE = /^[A-Z0-9-]{2,12}$/;
 export const SAC_RE = /^\d{6}$/;
 
@@ -27,11 +28,11 @@ const incomeChargeSchema = new mongoose.Schema(
     },
     unit: { type: String, enum: { values: UNITS, message: 'Unit must be CONT or DOCS' }, default: 'CONT' },
     currency: { type: String, enum: { values: CHARGE_CURRENCIES, message: 'Currency must be C or $' }, default: 'C' },
-    gstPercent: {
+    gstPercent: { // GST % in Mumbai, VAT % in Dubai
       type: Number,
       default: 18,
-      min: [0, 'GST % cannot be below 0'],
-      max: [40, 'GST % cannot be above 40'],
+      min: [0, 'Tax % cannot be below 0'],
+      max: [40, 'Tax % cannot be above 40'],
     },
     sacCode: { type: String, trim: true, default: '', match: [/^(\d{6})?$/, 'SAC Code must be 6 digits'] },
     isActive: { type: Boolean, default: true },
@@ -45,4 +46,4 @@ const incomeChargeSchema = new mongoose.Schema(
 
 incomeChargeSchema.index({ isOceanFreight: 1 }, { unique: true, partialFilterExpression: { isOceanFreight: true } });
 
-export default mongoose.model('IncomeCharge', incomeChargeSchema);
+export default branchModel('IncomeCharge', incomeChargeSchema);

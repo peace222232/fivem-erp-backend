@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { branchModel } from '../utils/branchModel.js';
 import { partyFields, partySchemaOptions } from './partyFields.js';
 
 const consigneeSchema = new mongoose.Schema(
@@ -14,4 +15,4 @@ const consigneeSchema = new mongoose.Schema(
 
 consigneeSchema.index({ consigneeName: 1 });
 
-export default mongoose.model('Consignee', consigneeSchema);
+export default branchModel('Consignee', consigneeSchema);

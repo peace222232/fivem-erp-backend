@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { branchModel } from '../utils/branchModel.js';
 import { isValidIMO } from '../utils/validators.js';
 
 const vesselSchema = new mongoose.Schema(
@@ -28,4 +29,4 @@ const vesselSchema = new mongoose.Schema(
 
 vesselSchema.index({ vesselName: 1 });
 
-export default mongoose.model('Vessel', vesselSchema);
+export default branchModel('Vessel', vesselSchema);

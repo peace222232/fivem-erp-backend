@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { branchModel } from '../utils/branchModel.js';
 
 export const PORT_TYPES = ['Sea Port', 'ICD'];
 // Usually a 5-letter UN/LOCODE (INNSA), sometimes with a suffix or a space (INBGK6, ICD DUBAI).
@@ -31,4 +32,4 @@ const portSchema = new mongoose.Schema(
 portSchema.index({ code: 1, type: 1 }, { unique: true });
 portSchema.index({ name: 1 });
 
-export default mongoose.model('Port', portSchema);
+export default branchModel('Port', portSchema);

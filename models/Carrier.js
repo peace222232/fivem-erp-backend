@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { branchModel } from '../utils/branchModel.js';
 import { PHONE_REGEX, EMAIL_REGEX } from '../utils/validators.js';
 
 // Carrier Master: vessel operators, chosen on booking container lines.
@@ -28,4 +29,4 @@ const carrierSchema = new mongoose.Schema(
 
 carrierSchema.index({ name: 1 });
 
-export default mongoose.model('Carrier', carrierSchema);
+export default branchModel('Carrier', carrierSchema);

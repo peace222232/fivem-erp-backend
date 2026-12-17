@@ -26,7 +26,7 @@ const DAY = 86400000;
 const LEGS = ['inlandFrom', 'portOfLoading', 'transhipment1', 'transhipment2', 'transhipment3', 'portOfDestination', 'inlandTo'];
 
 /** The branches whose export BLs can come to `here`. */
-const sourcesFor = (here) => BRANCH_CODES.filter((c) => c !== here.code);
+export const sourcesFor = (here) => BRANCH_CODES.filter((c) => c !== here.code);
 
 /** Port Master filter for the ports `here` imports at: its own port codes, or every port of its country. */
 function importPortFilter(here) {
@@ -37,7 +37,7 @@ function importPortFilter(here) {
 }
 
 /** Inside a source branch: its bookings whose Port of Destination is one of `here`'s import ports (or just `pod`). */
-async function importBookingIds(here, pod = '') {
+export async function importBookingIds(here, pod = '') {
   const filter = importPortFilter(here);
   if (!filter) return [];
   const ports = await Port.find(filter).select('_id code').lean();
@@ -46,25 +46,25 @@ async function importBookingIds(here, pod = '') {
   return Booking.distinct('_id', { 'portOfDestination.place': { $in: ids } });
 }
 
-const here = () => {
+export const here = () => {
   const b = currentBranch();
   if (!b) throw new AppError('Choose a branch (Mumbai or Dubai) first', 400, 'CHOOSE_BRANCH');
   return b;
 };
 
 /** "MUM:<vesselId>:<voyage>" → its parts, or null. */
-function parseVessel(v) {
+export function parseVessel(v) {
   const m = /^([A-Z]+):([a-f\d]{24}):(.{0,30})$/i.exec(String(v || ''));
   return m && BRANCHES[m[1]] ? { from: m[1], vessel: m[2], voyage: m[3] } : null;
 }
-const vesselKey = (from, vesselId, voyage) => `${from}:${vesselId}:${voyage || ''}`;
+export const vesselKey = (from, vesselId, voyage) => `${from}:${vesselId}:${voyage || ''}`;
 
 /* ---------- search: one place for the list, the Cargo Arrival Notice and Vessel Arrived ---------- */
 
 const SEARCH_BY = ['blNo', 'shipper', 'consignee', 'containerNo', 'bookingNo'];
 
 /** The search options from the query string (the panel on Import → Bill of Lading). */
-function readSearch(q) {
+export function readSearch(q) {
   const value = String(q.value ?? q.search ?? '').trim().slice(0, 100);
   const to = toDate(q.to, 'To date');
   return {
@@ -83,7 +83,7 @@ function readSearch(q) {
  * Import BLs from every other branch matching `s`, newest first: { rows, total }. `take` = how many newest
  * rows to keep from each branch (enough for the page asked for). Each row carries this branch's CAN and arrival.
  */
-async function collectImportBls(me, s, take) {
+export async function collectImportBls(me, s, take) {
   let rows = [];
   let total = 0;
   for (const from of sourcesFor(me)) {
@@ -281,7 +281,7 @@ export const getImportBl = asyncHandler(async (req, res) => {
 });
 
 /** The arrival saved for the first of these vessel keys that has one. */
-async function arrivalFor(keys) {
+export async function arrivalFor(keys) {
   for (const k of keys.map(parseVessel).filter(Boolean)) {
     const a = await ImportArrival.findOne({ fromBranch: k.from, vessel: k.vessel, voyage: k.voyage }).lean();
     if (a) return a;

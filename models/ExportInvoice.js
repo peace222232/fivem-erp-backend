@@ -88,8 +88,8 @@ const paymentSchema = new mongoose.Schema(
   { _id: true }
 );
 
-const exportInvoiceSchema = new mongoose.Schema(
-  {
+/** The fields of an invoice; the import invoice (models/ImportInvoice.js) uses them too, with a few changed. */
+export const invoiceFields = () => ({
     bl: { type: ObjectId, ref: 'BillOfLading', required: true, index: true },
     kind: { type: String, default: 'MAIN' }, // one MAIN invoice per BL; extra invoices can come later
     booking: { type: ObjectId, ref: 'Booking', required: true },
@@ -164,9 +164,9 @@ const exportInvoiceSchema = new mongoose.Schema(
 
     createdBy: { type: ObjectId, ref: 'User' },
     updatedBy: { type: ObjectId, ref: 'User' },
-  },
-  { timestamps: true }
-);
+});
+
+const exportInvoiceSchema = new mongoose.Schema(invoiceFields(), { timestamps: true });
 
 exportInvoiceSchema.index({ financialYear: 1, invoiceNo: 1 }, { unique: true });
 exportInvoiceSchema.index({ bl: 1, kind: 1 }, { unique: true });

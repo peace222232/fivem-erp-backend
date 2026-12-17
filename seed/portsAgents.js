@@ -6,22 +6,20 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import Port from '../models/Port.js';
 import Agent from '../models/Agent.js';
-import { currentBranch, runInBranch } from '../utils/branchModel.js';
 
 const DATA_FILE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'data', 'ports-agents.json');
 
-/** In the branch being worked in. withAgents: false loads only the ports (a new branch starts with no agents). */
-export async function loadPortsAndAgents(log = console.log, { withAgents = true } = {}) {
+/** Fills the shared Port and Agent Master (one list for every branch) while they are empty. */
+export async function loadPortsAndAgents(log = console.log) {
   const { ports, agents } = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
   const result = { ports: 0, agents: 0 };
-  const branchName = currentBranch()?.name || '';
 
   if ((await Port.estimatedDocumentCount()) === 0) {
     await Port.insertMany(ports, { ordered: false });
     result.ports = ports.length;
   }
 
-  if (withAgents && (await Agent.estimatedDocumentCount()) === 0) {
+  if ((await Agent.estimatedDocumentCount()) === 0) {
     const ids = new Map((await Port.find().select('code type').lean()).map((p) => [`${p.type}|${p.code}`, p._id]));
     const docs = agents.map((a) => ({
       agentCode: a.agentCode,
@@ -33,7 +31,7 @@ export async function loadPortsAndAgents(log = console.log, { withAgents = true 
   }
 
   if (result.ports || result.agents) {
-    log(`Starting lists loaded${branchName ? ` for ${branchName}` : ''}: ${result.ports} ports/ICDs, ${result.agents} agents.`);
+    log(`Starting lists loaded: ${result.ports} ports/ICDs, ${result.agents} agents.`);
   }
   return result;
 }
@@ -45,7 +43,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { connectDB } = await import('../config/db.js');
   try {
     await connectDB();
-    const r = await runInBranch('MUM', () => loadPortsAndAgents());
+    const r = await loadPortsAndAgents();
     if (!r.ports && !r.agents) console.log('Port and Agent lists already have data - nothing loaded.');
   } catch (err) {
     console.error(err.message);

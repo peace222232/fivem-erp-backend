@@ -2,7 +2,8 @@ import 'dotenv/config';
 import { connectDB } from './config/db.js';
 import { createApp } from './app.js';
 import { loadPortsAndAgents } from './seed/portsAgents.js';
-import { initBranches, runInBranch } from './utils/branchModel.js';
+import { initBranches } from './utils/branchModel.js';
+import { moveBranchMastersToShared } from './utils/sharedMasters.js';
 import User from './models/User.js';
 
 if (!process.env.JWT_SECRET) {
@@ -18,12 +19,10 @@ connectDB()
     await initBranches();
     // Logins made before branches existed belong to Mumbai.
     await User.updateMany({ branches: { $exists: false } }, { $set: { branches: ['MUM'] } });
-    // First start only: fill the empty Port / Agent masters (Dubai starts with the ports only).
-    // A failure here must not stop the API.
-    await runInBranch('MUM', () => loadPortsAndAgents()).catch((err) => console.error('Could not load starting ports/agents:', err.message));
-    await runInBranch('DXB', () => loadPortsAndAgents(console.log, { withAgents: false })).catch((err) =>
-      console.error('Could not load Dubai starting ports:', err.message)
-    );
+    // First start only: fill the empty shared Port / Agent masters. A failure here must not stop the API.
+    await loadPortsAndAgents().catch((err) => console.error('Could not load starting ports/agents:', err.message));
+    // Port, Agent and Vessel Master are one list for every branch: move any branch's own old lists into it.
+    await moveBranchMastersToShared().catch((err) => console.error('Could not share Port/Agent/Vessel Master:', err.message));
     createApp().listen(PORT, () => console.log(`FIVEM SHIPPING API running on port ${PORT}`));
   })
   .catch((err) => {

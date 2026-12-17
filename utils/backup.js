@@ -3,6 +3,7 @@ import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate';
 import BackupLog from '../models/BackupLog.js';
 import { AppError } from '../middleware/asyncHandler.js';
 import { connectionFor } from './branchModel.js';
+import { moveBranchMastersToShared } from './sharedMasters.js';
 import { BRANCH_CODES, BRANCHES, DEFAULT_BRANCH } from './branches.js';
 import { driveConfigured, uploadBackup, listBackups, downloadBackup, trashBackup } from './googleDrive.js';
 
@@ -241,6 +242,8 @@ export async function runRestore(fileId, user) {
         records += docs.length;
       }
     }
+    // A copy made before Port/Agent/Vessel Master were shared brings back a branch's own lists: share them again.
+    await moveBranchMastersToShared();
     await BackupLog.create({ action: 'restore', status: 'ok', fileName, fileId, records, by: user._id });
     return { fileName, backupTime: info.createdAt, records, safetyCopy: safety.fileName };
   } catch (err) {

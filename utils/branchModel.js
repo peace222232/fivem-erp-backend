@@ -1,6 +1,9 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import mongoose from 'mongoose';
 import User from '../models/User.js';
+import Port from '../models/Port.js';
+import Agent from '../models/Agent.js';
+import Vessel from '../models/Vessel.js';
 import { BRANCHES, BRANCH_CODES } from './branches.js';
 import { AppError } from '../middleware/asyncHandler.js';
 
@@ -8,7 +11,8 @@ import { AppError } from '../middleware/asyncHandler.js';
  * Branch data: every business model (Booking, Client, BillOfLading…) is defined once with branchModel()
  * and is used exactly like a normal Mongoose model. Each call goes to the database of the branch the
  * request is working in (set by protect() from the X-Branch header), so one branch can never read or
- * change another branch's records by mistake. Logins (User) and the backup history stay shared.
+ * change another branch's records by mistake. Logins (User), Port, Agent and Vessel Master and the backup
+ * history are shared: one list for every branch, kept in the main database.
  */
 const als = new AsyncLocalStorage();
 const schemas = new Map(); // model name -> schema
@@ -46,19 +50,22 @@ export function connectionFor(code) {
 /** Every branch's connection, e.g. for backups and starting lists. */
 export const allBranchConnections = () => BRANCH_CODES.map((code) => ({ code, conn: connectionFor(code) }));
 
-// "ref: 'User'" would look for logins in the branch's own database; point those refs at the shared logins.
-function shareUserRefs(schema) {
+// "ref: 'User'" (or Port, Agent, Vessel) would look in the branch's own database; point those refs at the shared lists.
+const SHARED = { User, Port, Agent, Vessel };
+function shareRefs(schema) {
   schema.eachPath((_path, type) => {
-    if (type.options?.ref === 'User') type.options.ref = User;
-    if (type.caster?.options?.ref === 'User') type.caster.options.ref = User;
-    if (type.schema) shareUserRefs(type.schema);
+    const own = type.options?.ref;
+    if (typeof own === 'string' && SHARED[own]) type.options.ref = SHARED[own];
+    const inner = type.caster?.options?.ref;
+    if (typeof inner === 'string' && SHARED[inner]) type.caster.options.ref = SHARED[inner];
+    if (type.schema) shareRefs(type.schema);
   });
 }
 
 const WITHOUT_BRANCH = new Set(['schema', 'modelName']);
 
 export function branchModel(name, schema) {
-  shareUserRefs(schema);
+  shareRefs(schema);
   schemas.set(name, schema);
   for (const conn of connections.values()) if (!conn.models[name]) conn.model(name, schema);
   const resolve = () => connectionFor(mustBranch()).model(name);

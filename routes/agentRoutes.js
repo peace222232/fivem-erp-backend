@@ -5,7 +5,8 @@ import { listAgents, getAgent, createAgent, updateAgent, deleteAgent } from '../
 const router = Router();
 router.use(protect);
 
-router.route('/').get(listAgents).post(createAgent);
-router.route('/:id').get(getAgent).put(updateAgent).delete(authorize('Admin'), deleteAgent);
+// One Agent Master for every branch: everyone can see it, only Admin can add, change or delete.
+router.route('/').get(listAgents).post(authorize('Admin'), createAgent);
+router.route('/:id').get(getAgent).put(authorize('Admin'), updateAgent).delete(authorize('Admin'), deleteAgent);
 
 export default router;

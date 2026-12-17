@@ -1,5 +1,4 @@
 import mongoose from 'mongoose';
-import { branchModel } from '../utils/branchModel.js';
 import { isValidIMO } from '../utils/validators.js';
 
 const vesselSchema = new mongoose.Schema(
@@ -29,4 +28,5 @@ const vesselSchema = new mongoose.Schema(
 
 vesselSchema.index({ vesselName: 1 });
 
-export default branchModel('Vessel', vesselSchema);
+// Shared by every branch (one list for Mumbai and Dubai), kept in the main database.
+export default mongoose.model('Vessel', vesselSchema);

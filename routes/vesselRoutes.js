@@ -7,6 +7,7 @@ import {
 const router = Router();
 router.use(protect);
 
+// One Vessel Master for every branch: everyone can add and change vessels; only Admin deletes.
 router.route('/').get(listVessels).post(createVessel);
 // These two must come before '/:id'.
 router.get('/export', exportVessels);

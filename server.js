@@ -4,6 +4,7 @@ import { createApp } from './app.js';
 import { loadPortsAndAgents } from './seed/portsAgents.js';
 import { initBranches } from './utils/branchModel.js';
 import { moveBranchMastersToShared } from './utils/sharedMasters.js';
+import { prepareContainers } from './utils/containerTrips.js';
 import User from './models/User.js';
 
 if (!process.env.JWT_SECRET) {
@@ -23,6 +24,8 @@ connectDB()
     await loadPortsAndAgents().catch((err) => console.error('Could not load starting ports/agents:', err.message));
     // Port, Agent and Vessel Master are one list for every branch: move any branch's own old lists into it.
     await moveBranchMastersToShared().catch((err) => console.error('Could not share Port/Agent/Vessel Master:', err.message));
+    // Containers: one live record per container number across branches (past trips kept for old BLs).
+    await prepareContainers().catch((err) => console.error('Could not prepare containers:', err.message));
     createApp().listen(PORT, () => console.log(`FIVEM SHIPPING API running on port ${PORT}`));
   })
   .catch((err) => {

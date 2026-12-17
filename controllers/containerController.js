@@ -1,9 +1,12 @@
 import mongoose from 'mongoose';
-import Container, { CONTAINER_STAGES, stageFilter } from '../models/Container.js';
+import Container, { CONTAINER_STAGES, LIVE, stageFilter } from '../models/Container.js';
 import Depot from '../models/Depot.js';
 import { asyncHandler, AppError } from '../middleware/asyncHandler.js';
 import { toDate } from '../utils/dates.js';
 import { containerNoProblem } from '../utils/validators.js';
+import { runInBranch } from '../utils/branchModel.js';
+import { BRANCH_CODES } from '../utils/branches.js';
+import { checkContainerNoFree, containerHistory, containersElsewhere } from '../utils/containerTrips.js';
 
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const POPULATE = [
@@ -21,6 +24,13 @@ const LOCKED_WHEN_OUT = [
 const findOr404 = async (id) => {
   const container = mongoose.isValidObjectId(id) && (await Container.findById(id));
   if (!container) throw new AppError('Container not found', 404);
+  return container;
+};
+
+/** Only the container's current record can change; past trips stay as they were for old BLs and invoices. */
+const findLiveOr404 = async (id) => {
+  const container = await findOr404(id);
+  if (container.live === false) throw new AppError(`This is a past trip of ${container.containerNo} and cannot change`, 409);
   return container;
 };
 
@@ -45,12 +55,8 @@ function cleanContainer(body) {
   return data;
 }
 
-async function checkUnique(containerNo, excludeId) {
-  const taken = await Container.findOne({ containerNo, ...(excludeId ? { _id: { $ne: excludeId } } : {}) })
-    .select('_id')
-    .lean();
-  if (taken) throw new AppError(`Container ${containerNo} already exists`, 409);
-}
+/** A container number may be live only once across all branches. */
+const checkUnique = (containerNo, excludeId) => checkContainerNoFree(containerNo, excludeId);
 
 async function checkDepot(depotId) {
   if (depotId && !(await Depot.exists({ _id: depotId }))) throw new AppError('The chosen Depot no longer exists');
@@ -63,7 +69,7 @@ async function checkDepot(depotId) {
 export const listContainers = asyncHandler(async (req, res) => {
   const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
   const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 15, 1), 100);
-  const filter = {};
+  const filter = { ...LIVE }; // past trips are not stock
   const search = String(req.query.search || '').trim();
   if (search) filter.containerNo = { $regex: escapeRegex(search), $options: 'i' };
   if (mongoose.isValidObjectId(req.query.depot)) filter.depot = new mongoose.Types.ObjectId(req.query.depot);
@@ -75,7 +81,7 @@ export const listContainers = asyncHandler(async (req, res) => {
   // status here is the stage the screens show: Available, Depot Out, Port In or Sailed.
   const withStatus = CONTAINER_STAGES.includes(req.query.status) ? { ...filter, ...stageFilter(req.query.status) } : filter;
 
-  const [data, total, counts] = await Promise.all([
+  const [data, total, counts, elsewhere] = await Promise.all([
     Container.find(withStatus)
       .sort({ containerNo: 1 })
       .skip((page - 1) * limit)
@@ -98,6 +104,8 @@ export const listContainers = asyncHandler(async (req, res) => {
         },
       },
     ]),
+    // "This container is in Dubai – depot X": the same number at another branch (view only).
+    search.length >= 4 ? containersElsewhere(search) : [],
   ]);
   const count = (s) => counts.find((c) => c._id === s)?.n || 0;
   res.json({
@@ -107,7 +115,16 @@ export const listContainers = asyncHandler(async (req, res) => {
     limit,
     pages: Math.max(Math.ceil(total / limit), 1),
     counts: { available: count('Available'), depotOut: count('Depot Out'), portIn: count('Port In'), sailed: count('Sailed') },
+    elsewhere,
   });
+});
+
+/** GET /api/containers/history/:containerNo: every move of the container, in all branches. */
+export const getContainerHistory = asyncHandler(async (req, res) => {
+  const no = String(req.params.containerNo || '').trim().toUpperCase();
+  const history = await containerHistory(no);
+  if (!history.events.length) throw new AppError(`No history for container ${no}`, 404);
+  res.json(history);
 });
 
 export const getContainer = asyncHandler(async (req, res) => {
@@ -126,7 +143,7 @@ export const createContainer = asyncHandler(async (req, res) => {
 
 /** PUT (Admin): while a container is out for a booking, its number, size, type and depot are locked. */
 export const updateContainer = asyncHandler(async (req, res) => {
-  const container = await findOr404(req.params.id);
+  const container = await findLiveOr404(req.params.id);
   const data = cleanContainer(req.body);
   if (container.status === 'Depot Out') {
     const changed = LOCKED_WHEN_OUT.filter(([k]) => String(data[k] ?? '') !== String(container[k] ?? '')).map(([, l]) => l);
@@ -140,15 +157,22 @@ export const updateContainer = asyncHandler(async (req, res) => {
     }
   }
   await Promise.all([checkUnique(data.containerNo, container._id), checkDepot(data.depot)]);
+  const oldNo = container.containerNo;
   container.set(data);
   container.updatedBy = req.user._id;
   await container.save();
+  // A corrected number also goes on its past trips, so its history stays together.
+  if (oldNo !== container.containerNo) {
+    for (const code of BRANCH_CODES) {
+      await runInBranch(code, async () => await Container.updateMany({ containerNo: oldNo, live: false }, { $set: { containerNo: container.containerNo } }));
+    }
+  }
   res.json(container);
 });
 
 /** DELETE (Admin): not while the container is out for a booking. */
 export const deleteContainer = asyncHandler(async (req, res) => {
-  const container = await findOr404(req.params.id);
+  const container = await findLiveOr404(req.params.id);
   if (container.status === 'Depot Out') {
     await container.populate('booking', 'bookingNo');
     throw new AppError(

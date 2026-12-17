@@ -20,6 +20,14 @@ export const stageFilter = (stage) =>
   })[stage];
 export const CONTAINER_LINE = BL_PREFIX_LINE; // every container is FIVEM's own
 
+/*
+ * One record per trip. A container's current record is "live"; Import → Container Depot In (empty return) closes it
+ * (live: false, kept as it was so old BLs and invoices still read its booking and sail dates) and starts a new live
+ * record at the chosen depot, in that depot's branch. So a Mumbai container returned at a Dubai depot moves to
+ * Dubai's Container Master. Only one live record per container number across all branches.
+ */
+export const LIVE = { live: { $ne: false } };
+
 // Container Master: FIVEM's own containers and where each one is.
 // Available = empty in its depot. Depot Out = taken out of the depot for a booking line
 // (Export → Container Depot Out); the booking fields below say which one.
@@ -28,7 +36,6 @@ const containerSchema = new mongoose.Schema(
     containerNo: {
       type: String,
       required: [true, 'Container No is required'],
-      unique: true,
       trim: true,
       uppercase: true,
       validate: { validator: (v) => !containerNoProblem(v), message: (p) => containerNoProblem(p.value) },
@@ -58,6 +65,14 @@ const containerSchema = new mongoose.Schema(
     sailBy: { type: ObjectId, ref: 'User', default: null },
     sailVessel: { type: ObjectId, ref: 'Vessel', default: null },
     sailVoyage: { type: String, trim: true, default: '' },
+    // Trips (see LIVE above).
+    live: { type: Boolean, default: true },
+    endedAt: { type: Date, default: null }, // the empty-return date that closed this trip
+    endedIn: { type: String, default: '' }, // branch code where it was returned
+    endedBy: { type: ObjectId, ref: 'User', default: null },
+    cameFrom: { branch: { type: String, default: '' }, record: { type: ObjectId, default: null } }, // the trip before
+    emptyInDate: { type: Date, default: null }, // when this record started by an empty return
+    emptyInRef: { type: String, trim: true, default: '' }, // e.g. DO / BL no of that return
 
     createdBy: { type: ObjectId, ref: 'User' },
     updatedBy: { type: ObjectId, ref: 'User' },
@@ -69,5 +84,7 @@ const containerSchema = new mongoose.Schema(
 containerSchema.index({ status: 1, depot: 1, size: 1, containerType: 1 });
 containerSchema.index({ booking: 1, bookingLine: 1 });
 containerSchema.index({ status: 1, portInDate: 1, sailDate: 1 });
+// One live record per container number (past trips share the number).
+containerSchema.index({ containerNo: 1 }, { name: 'containerNo_live_unique', unique: true, partialFilterExpression: { live: true } });
 
 export default branchModel('Container', containerSchema);

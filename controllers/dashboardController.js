@@ -1,7 +1,7 @@
 import Client from '../models/Client.js';
 import Vessel from '../models/Vessel.js';
 import Booking from '../models/Booking.js';
-import Container from '../models/Container.js';
+import Container, { LIVE } from '../models/Container.js';
 import { asyncHandler } from '../middleware/asyncHandler.js';
 import { toDate } from '../utils/dates.js';
 
@@ -61,9 +61,9 @@ export const getStats = asyncHandler(async (req, res) => {
     Booking.countDocuments({ status: 'Pending' }),
     Booking.countDocuments({ ...notCancelled, bookingDate: { $gte: monthStart } }),
     Booking.countDocuments({ ...notCancelled, bookingDate: { $gte: lastMonthStart, $lt: monthStart } }),
-    Container.countDocuments({ status: 'Available' }),
-    Container.distinct('depot', { status: 'Available' }),
-    Container.countDocuments({ status: 'Depot Out', outDate: { $gte: monthStart } }),
+    Container.countDocuments({ ...LIVE, status: 'Available' }),
+    Container.distinct('depot', { ...LIVE, status: 'Available' }),
+    Container.countDocuments({ status: 'Depot Out', outDate: { $gte: monthStart } }), // trips started this month, returned or not
     Booking.find()
       .sort({ bookingDate: -1, createdAt: -1 })
       .limit(5)
@@ -84,11 +84,12 @@ export const getStats = asyncHandler(async (req, res) => {
       .limit(50)
       .lean(),
     Container.aggregate([
+      { $match: LIVE },
       { $group: { _id: { depot: '$depot', status: '$status' }, n: { $sum: 1 } } },
       { $lookup: { from: 'depots', localField: '_id.depot', foreignField: '_id', as: 'd' } },
       { $project: { n: 1, status: '$_id.status', depot: '$_id.depot', name: { $first: '$d.name' } } },
     ]),
-    Container.find({ status: 'Depot Out', booking: { $ne: null } })
+    Container.find({ ...LIVE, status: 'Depot Out', booking: { $ne: null } })
       .sort({ updatedAt: -1 })
       .limit(5)
       .select('containerNo size containerType booking outBy updatedAt')

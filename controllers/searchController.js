@@ -1,5 +1,5 @@
 import Booking from '../models/Booking.js';
-import Container, { containerStage } from '../models/Container.js';
+import Container, { LIVE, containerStage } from '../models/Container.js';
 import Client from '../models/Client.js';
 import Vessel from '../models/Vessel.js';
 import { asyncHandler } from '../middleware/asyncHandler.js';
@@ -37,7 +37,7 @@ export const globalSearch = asyncHandler(async (req, res) => {
       .sort({ bookingDate: -1, createdAt: -1 })
       .limit(6)
       .lean(),
-    Container.find({ containerNo: rx })
+    Container.find({ ...LIVE, containerNo: rx })
       .select('containerNo size containerType status booking depot portInDate sailDate')
       .populate([
         { path: 'booking', select: 'bookingNo' },

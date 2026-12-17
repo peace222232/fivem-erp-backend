@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 import Depot from '../models/Depot.js';
 import Port from '../models/Port.js';
-import Container from '../models/Container.js';
+import Container, { LIVE } from '../models/Container.js';
 import Booking from '../models/Booking.js';
 import { asyncHandler, AppError } from '../middleware/asyncHandler.js';
 import { parseListQuery, paginate, pick } from '../utils/listQuery.js';
@@ -34,7 +34,7 @@ async function checkDepot({ name, location }, excludeId) {
 /** How many containers each depot holds, as { depotId: { available, out } }. */
 async function stockByDepot(depotIds) {
   const rows = await Container.aggregate([
-    { $match: { depot: { $in: depotIds } } },
+    { $match: { ...LIVE, depot: { $in: depotIds } } },
     { $group: { _id: { depot: '$depot', status: '$status' }, n: { $sum: 1 } } },
   ]);
   const out = new Map();

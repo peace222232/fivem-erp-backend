@@ -1,11 +1,10 @@
-import crypto from 'crypto';
 import ImportInvoice from '../models/ImportInvoice.js';
 import BillOfLading from '../models/BillOfLading.js';
 import Booking from '../models/Booking.js';
 import Container from '../models/Container.js';
 import Consignee from '../models/Consignee.js';
 import IncomeCharge from '../models/IncomeCharge.js';
-import Counter from '../models/Counter.js';
+import { takeRandomNo, pad3 } from '../utils/randomNo.js';
 import { BRANCHES } from '../utils/branches.js';
 import { runInBranch } from '../utils/branchModel.js';
 import { asyncHandler, AppError } from '../middleware/asyncHandler.js';
@@ -26,7 +25,7 @@ import {
  * is added. Charges, Checker, print, credit and payments work as on the export invoice (invoiceShared.js).
  */
 
-const WHO = [
+export const WHO = [
   { path: 'checkedBy', select: 'name' },
   { path: 'createdBy', select: 'name' },
   { path: 'updatedBy', select: 'name' },
@@ -35,10 +34,10 @@ const WHO = [
   { path: 'payments.approvedBy', select: 'name' },
 ];
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const firstLine = (text) => String(text || '').split('\n')[0].replace(/\s+/g, ' ').trim();
+export const firstLine = (text) => String(text || '').split('\n')[0].replace(/\s+/g, ' ').trim();
 
 /** "MUM:<id>" → { from, id }, or null. */
-function parseBlRef(v) {
+export function parseBlRef(v) {
   const m = /^([A-Z]+):([a-f\d]{24})$/i.exec(String(v || ''));
   return m && BRANCHES[m[1].toUpperCase()] ? { from: m[1].toUpperCase(), id: m[2] } : null;
 }
@@ -47,7 +46,7 @@ function parseBlRef(v) {
  * Inside the branch that made the BL: the BL, its booking and the voyage it sails on, if the BL is one of `me`'s
  * imports; else null.
  */
-async function readSourceBl(me, from, id) {
+export async function readSourceBl(me, from, id) {
   if (!sourcesFor(me).includes(from) || !isId(id)) return null;
   return runInBranch(from, async () => {
     const bl = await BillOfLading.findById(id).lean();
@@ -73,14 +72,14 @@ async function readSourceBl(me, from, id) {
   });
 }
 
-async function sourceBlOr404(me, from, id) {
+export async function sourceBlOr404(me, from, id) {
   const src = await readSourceBl(me, from, id);
   if (!src) throw new AppError('BL not found', 404);
   return src;
 }
 
 /** What the invoice copies from a consignee of this branch's Consignee Master. */
-const partySnapshot = (c) => ({
+export const partySnapshot = (c) => ({
   party: c?._id || null,
   partyCode: c?.consigneeCode || '',
   partyName: c?.consigneeName || '',
@@ -89,7 +88,7 @@ const partySnapshot = (c) => ({
 });
 
 /** The consignee whose name is the first line of the BL's consignee, or null. */
-async function suggestConsignee(blConsignee) {
+export async function suggestConsignee(blConsignee) {
   const name = firstLine(blConsignee);
   if (!name) return null;
   const rx = new RegExp(`^\\s*${escapeRegex(name).replace(/ /g, '\\s+')}\\s*$`, 'i');
@@ -97,7 +96,7 @@ async function suggestConsignee(blConsignee) {
 }
 
 /** Everything the invoice copies from the BL and its booking (not the party). */
-function blSnapshot(from, { bl, booking, line, voyageLines }) {
+export function blSnapshot(from, { bl, booking, line, voyageLines }) {
   const polCode = booking.portOfLoading?.place?.code || '';
   const podCode = booking.portOfDestination?.place?.code || '';
   return {
@@ -135,25 +134,10 @@ function blSnapshot(from, { bl, booking, line, voyageLines }) {
  * A new invoice number: discharge port + loading port + YYMM + 3 random digits (001–999), e.g. JEANSA2612417.
  * Every number given is remembered (also when the invoice is deleted later), so none is given twice.
  */
-async function newInvAct(podCode, polCode, today) {
+export async function newInvAct(podCode, polCode, today) {
   const prefix = `${polPart(podCode)}${polPart(polCode)}${yymm(today)}`;
-  const key = `importInvoiceNo:${prefix}`;
-  for (let attempt = 0; attempt < 5; attempt += 1) {
-    const doc = await Counter.collection.findOne({ _id: key });
-    const used = new Set(doc?.used || []);
-    const free = [];
-    for (let n = 1; n <= 999; n += 1) if (!used.has(n)) free.push(n);
-    if (!free.length) throw new AppError(`All 999 import invoice numbers for ${prefix} are used this month`, 409);
-    const n = free[crypto.randomInt(free.length)];
-    try {
-      // Takes the number only if nobody took it in the meantime.
-      const r = await Counter.collection.updateOne({ _id: key, used: { $ne: n } }, { $push: { used: n } }, { upsert: true });
-      if (r.modifiedCount || r.upsertedCount) return { invoiceNo: n, invAct: `${prefix}${String(n).padStart(3, '0')}` };
-    } catch (err) {
-      if (err.code !== 11000) throw err; // someone took it at the same moment: try another
-    }
-  }
-  throw new AppError('Could not give an invoice number. Please try again.', 409);
+  const n = await takeRandomNo(`importInvoiceNo:${prefix}`, `import invoice numbers for ${prefix}`);
+  return { invoiceNo: n, invAct: `${prefix}${pad3(n)}` };
 }
 
 /** The invoice with what the page needs: the charges, the BL's current groups, warnings. */

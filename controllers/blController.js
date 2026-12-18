@@ -29,7 +29,7 @@ const doTermsOf = (booking) => ({ paymode: booking?.paymode || 'Prepaid', freeDa
  * What the BL shows and prints: the DO's values, or for an SOB BL the values locked when it became SOB.
  * fromDo is the DO now, so the page can tell Admin when the DO changed after the lock.
  */
-function blDoTerms(bl, booking) {
+export function blDoTerms(bl, booking) {
   const fromDo = doTermsOf(booking);
   const locked = bl.blType === 'SOB' && bl.doTerms?.lockedAt ? bl.doTerms : null;
   return {

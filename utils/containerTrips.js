@@ -146,14 +146,18 @@ export async function containerHistory(containerNo) {
 /**
  * Empty return (Import → Container Depot In), run in the receiving branch: the container's current trip is closed
  * and a new live record starts at the chosen depot of this branch, Available for the next booking.
- * The container must have sailed. Returns the new record.
+ * The container must have sailed. `expect` ({ branch, id }): the trip that must be the live one (the trip on the
+ * import BL); refused when the container has moved on since. Returns the new record.
  */
-export async function receiveEmpty({ containerNo, depotId, date, userId, ref = '' }) {
+export async function receiveEmpty({ containerNo, depotId, date, userId, ref = '', expect = null }) {
   const here = currentBranchCode();
   const no = String(containerNo || '').trim().toUpperCase();
   const found = await findLiveContainer(no);
   if (!found) throw new AppError(`Container ${no} is not in any Container Master`, 404);
   const { branch: from, container: old } = found;
+  if (expect && (from !== expect.branch || String(old._id) !== String(expect.id))) {
+    throw new AppError(`Container ${no} is no longer on this BL's trip (it is now at ${old.depot?.name || 'a depot'}, ${branchName(from)})`, 409);
+  }
   if (old.status === 'Available') {
     throw new AppError(`Container ${no} is already empty at ${old.depot?.name || 'a depot'} (${branchName(from)})`, 409);
   }
@@ -190,4 +194,27 @@ export async function receiveEmpty({ containerNo, depotId, date, userId, ref = '
     );
     throw err;
   }
+}
+
+/**
+ * Undo of an empty return (Admin, Import → Container Depot In): removes the record the return started here and
+ * makes the closed trip live again. Refused once the container has been used again (no longer Available here).
+ */
+export async function undoReceive({ newRecordId, from, oldRecordId }) {
+  const fresh = await Container.findOne({ _id: newRecordId, ...LIVE }).lean();
+  if (!fresh) throw new AppError('This container has moved on since it was returned, so the return cannot be undone', 409);
+  if (fresh.status !== 'Available') {
+    throw new AppError(`Container ${fresh.containerNo} is already out for a new booking, so the return cannot be undone`, 409);
+  }
+  const gone = await Container.deleteOne({ _id: fresh._id, status: 'Available', ...LIVE });
+  if (!gone.deletedCount) throw new AppError(`Container ${fresh.containerNo} was just changed by someone else. Refresh and try again.`, 409);
+  try {
+    await runInBranch(from, async () =>
+      await Container.updateOne({ _id: oldRecordId }, { $set: { live: true, endedAt: null, endedIn: '', endedBy: null } })
+    );
+  } catch (err) {
+    await Container.create(fresh);
+    throw err;
+  }
+  return fresh;
 }

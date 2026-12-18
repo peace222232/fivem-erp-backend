@@ -266,7 +266,7 @@ async function readImportBl(me, from, id) {
   });
 }
 
-async function importBlOr404(me, from, id) {
+export async function importBlOr404(me, from, id) {
   const bl = await readImportBl(me, from, id);
   if (!bl) throw new AppError('BL not found', 404);
   const src = BRANCHES[from];

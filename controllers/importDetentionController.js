@@ -45,7 +45,7 @@ export function detentionDays(arrivalDate, emptyInDate, freeDays) {
 }
 
 /** The BL's containers with their empty-in date (the day their trip was closed by an empty return), read in `from`. */
-async function blContainers(from, bl) {
+export async function blContainers(from, bl) {
   const ids = bl.containers.map((c) => c.container);
   const trips = await runInBranch(from, async () => Container.find({ _id: { $in: ids } }).select('live endedAt').lean());
   const tripOf = new Map(trips.map((t) => [String(t._id), t]));

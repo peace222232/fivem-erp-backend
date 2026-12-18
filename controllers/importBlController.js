@@ -29,7 +29,7 @@ const LEGS = ['inlandFrom', 'portOfLoading', 'transhipment1', 'transhipment2', '
 export const sourcesFor = (here) => BRANCH_CODES.filter((c) => c !== here.code);
 
 /** Port Master filter for the ports `here` imports at: its own port codes, or every port of its country. */
-function importPortFilter(here) {
+export function importPortFilter(here) {
   const or = [];
   if (here.importPorts?.length) or.push({ code: { $in: here.importPorts } });
   if (here.importCountry) or.push({ code: { $regex: `^${escapeRegex(here.importCountry)}` } });

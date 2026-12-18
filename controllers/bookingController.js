@@ -13,6 +13,7 @@ import BillOfLading from '../models/BillOfLading.js';
 import { asyncHandler, AppError } from '../middleware/asyncHandler.js';
 import { blank, toDate } from '../utils/dates.js';
 import { bookingSteps } from '../utils/bookingSteps.js';
+import { importProgressFor } from '../utils/importSteps.js';
 
 const COLLATION = { locale: 'en', numericOrdering: true };
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -444,7 +445,9 @@ export const getBookingOverview = asyncHandler(async (req, res) => {
     .lean();
 
   const { steps, invoices } = await bookingSteps(booking, containers, bls);
-  res.json({ ...booking, lines, containers, bls, steps, invoices });
+  // Where the BLs are at the branch they go to (its Import step bar), view only. Never stops Booking 360.
+  const importProgress = await importProgressFor(booking, bls).catch(() => []);
+  res.json({ ...booking, lines, containers, bls, steps, invoices, importProgress });
 });
 
 /**

@@ -5,6 +5,7 @@ import ImportDepotIn from '../models/ImportDepotIn.js';
 import Depot from '../models/Depot.js';
 import Consignee from '../models/Consignee.js';
 import { asyncHandler, AppError } from '../middleware/asyncHandler.js';
+import { BRANCHES } from '../utils/branches.js';
 import { todayLocal, toDate, fmtDay } from '../utils/dates.js';
 import { yymm } from '../utils/invoiceMath.js';
 import { takeRandomNo, pad3 } from '../utils/randomNo.js';
@@ -15,7 +16,8 @@ import { cash, joinAddress } from './invoiceShared.js';
 
 /*
  * Import → Import DO. Per import BL, in the branch the cargo arrives at:
- *  1. BL release: the original BL was received (or the surrender / seaway confirmed) — a tick and a date.
+ *  1. BL release: the original BL was received — a tick and a date. Automatic when the sending branch's BL is
+ *     Surrender or Seaway (no original BL to collect). A BL on HOLD at the sending branch gets no DO.
  *  2. The Delivery Order: issued only after the release and when the BL's import invoice is approved and fully
  *     paid. Admin may issue it before payment with a reason (kept on the DO). DO No = discharge port + loading
  *     port + YYMM + 3 random digits, from the same pool as import invoice numbers, never given twice.
@@ -38,6 +40,33 @@ export async function blTerms(src) {
 
 /** Last free day: arrival + free days, the arrival day counted as day 1. */
 export const lastFreeDay = (arrivalDate, freeDays) => (arrivalDate ? addDays(new Date(arrivalDate), Math.max(freeDays, 1) - 1) : null);
+
+const branchName = (code) => BRANCHES[code]?.name || code;
+const SURRENDERED = ['Surrender', 'Seaway'];
+
+/**
+ * The release as the DO page shows it. Surrender / Seaway at the sending branch: released automatically (dated
+ * the DO day once the DO is issued, today before that). Otherwise the tick saved here.
+ */
+export function releaseOf(bl, record, from, today = todayLocal()) {
+  const saved = record?.release?.done ? record.release : null;
+  if (SURRENDERED.includes(bl.blStatus)) {
+    return {
+      done: true,
+      auto: true,
+      date: saved?.date || record?.doDate || today,
+      remark: `BL ${bl.blStatus === 'Seaway' ? 'is a Seaway BL' : 'surrendered'} at ${branchName(from)}`,
+      by: saved?.by || null,
+    };
+  }
+  return { done: Boolean(saved), auto: false, date: saved?.date || null, remark: saved?.remark || record?.release?.remark || '', by: saved?.by || null };
+}
+
+/** HOLD set on the BL by the sending branch (Bill of Lading → Release / Hold). */
+export const holdOf = (bl, from) =>
+  bl.holdStatus === 'HOLD'
+    ? { on: true, note: bl.holdNote || '', text: `BL ${bl.blNo} is on HOLD at ${branchName(from)}${bl.holdNote ? `: ${bl.holdNote}` : ''}. The DO can be issued once ${branchName(from)} sets it to RELEASE.` }
+    : { on: false, note: '', text: '' };
 
 /** The BL's import invoice and whether it lets the DO go: approved and nothing left to pay. */
 async function invoiceState(from, blId) {
@@ -90,7 +119,8 @@ export const vesselDos = asyncHandler(async (req, res) => {
         consignee: firstLine(r.consignee),
         containers: r.containers.length,
         invoice: inv ? { invAct: inv.invAct, checked: inv.checked, actualTotal: inv.actualTotal, balanceAmount: inv.balanceAmount } : null,
-        release: d?.release?.done ? { done: true, date: d.release.date } : { done: false, date: null },
+        release: (({ done, auto, date }) => ({ done, auto, date }))(releaseOf(r, d, r.fromBranch.code)),
+        hold: r.holdStatus === 'HOLD',
         doNo: d?.doNo || '',
         doDate: d?.doDate || null,
         validTill: d?.validTill || null,
@@ -115,6 +145,8 @@ async function doView(me, from, id) {
   return {
     bl: blOut,
     record,
+    release: releaseOf(src.bl, record, from),
+    hold: holdOf(src.bl, from),
     invoice: state.invoice,
     paid: state.paid,
     notPaidWhy: state.why,
@@ -141,6 +173,8 @@ export const saveRelease = asyncHandler(async (req, res) => {
   const src = await sourceBlOr404(me, req.params.from, req.params.id);
   const done = req.body?.done === true;
   const existing = await ImportDo.findOne({ fromBranch: req.params.from, bl: src.bl._id });
+  const auto = releaseOf(src.bl, existing, req.params.from);
+  if (auto.auto) throw new AppError(`No tick needed: ${auto.remark}, so it is released automatically.`, 409);
   if (!done && existing?.doNo) throw new AppError(`DO ${existing.doNo} is already issued, so the release cannot be taken back. Ask Admin to delete the DO first.`, 409);
   const date = done ? toDate(req.body?.date, 'Release Date') : null;
   if (done && !date) throw new AppError('Enter the date the original BL was received / released');
@@ -163,8 +197,13 @@ export const saveDo = asyncHandler(async (req, res) => {
   const from = req.params.from;
   const src = await sourceBlOr404(me, from, req.params.id);
   const b = req.body || {};
-  const doc = await ImportDo.findOne({ fromBranch: from, bl: src.bl._id });
-  if (!doc?.release?.done) throw new AppError('Tick "Original BL received / released" and save it before the DO');
+  const doc =
+    (await ImportDo.findOne({ fromBranch: from, bl: src.bl._id })) ||
+    new ImportDo({ fromBranch: from, bl: src.bl._id, blNo: src.bl.blNo, createdBy: req.user._id });
+  const hold = holdOf(src.bl, from);
+  if (hold.on && !doc.doNo) throw new AppError(hold.text, 409);
+  const rel = releaseOf(src.bl, doc, from);
+  if (!rel.done) throw new AppError('Tick "Original BL received / released" and save it before the DO');
 
   const terms = await blTerms({ ...src, from });
   const validTill = toDate(b.validTill, 'Valid Till') || lastFreeDay(terms.arrival?.arrivalDate, terms.freeDays);
@@ -214,6 +253,8 @@ export const saveDo = asyncHandler(async (req, res) => {
     const prefix = `${polPart(src.booking.portOfDestination?.place?.code || '')}${polPart(src.booking.portOfLoading?.place?.code || '')}${yymm(today)}`;
     const n = await takeRandomNo(`importInvoiceNo:${prefix}`, `import numbers for ${prefix}`);
     Object.assign(fields, { doNo: `${prefix}${pad3(n)}`, invoiceNo: n, doDate: today, invoice: state.invoice?._id || null, issuedBy: req.user._id });
+    // Automatic release: kept on the DO, dated the DO day.
+    if (rel.auto && !doc.release?.done) fields.release = { done: true, date: today, remark: rel.remark, by: req.user._id };
     message = `DO ${fields.doNo} issued for BL ${src.bl.blNo}${fields.override ? ' (issued by Admin before full payment)' : ''}`;
   } else {
     message = `DO ${doc.doNo} saved`;

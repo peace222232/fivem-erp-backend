@@ -23,6 +23,7 @@ import vesselSailingRoutes from './routes/vesselSailingRoutes.js';
 import transhipmentRoutes from './routes/transhipmentRoutes.js';
 import switchBlRoutes from './routes/switchBlRoutes.js';
 import switchInvoiceRoutes from './routes/switchInvoiceRoutes.js';
+import reportRoutes from './routes/reportRoutes.js';
 import userRoutes from './routes/userRoutes.js';
 import incomeChargeRoutes from './routes/incomeChargeRoutes.js';
 import exchangeRateRoutes from './routes/exchangeRateRoutes.js';
@@ -88,6 +89,7 @@ export function createApp() {
   app.use('/api/transhipment', transhipmentRoutes);
   app.use('/api/switch-bl', switchBlRoutes);
   app.use('/api/switch-invoices', switchInvoiceRoutes);
+  app.use('/api/reports', reportRoutes);
   app.use('/api/users', userRoutes);
   app.use('/api/income-charges', incomeChargeRoutes);
   app.use('/api/exchange-rates', exchangeRateRoutes);

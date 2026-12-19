@@ -5,6 +5,7 @@ import Vessel from '../models/Vessel.js';
 import { asyncHandler, AppError } from '../middleware/asyncHandler.js';
 import { fmtDay } from '../utils/dates.js';
 import { pickIds, pickDate, withBookingInfo } from './portInController.js';
+import { finalBlsHolding } from '../utils/blReady.js';
 
 // Export → Vessel Sailing: the day a vessel leaves with the containers that were ported in for it.
 // A container belongs to the vessel and voyage of its booking line. When every container a booking needs
@@ -171,6 +172,10 @@ export const undoSailed = asyncHandler(async (req, res) => {
   const chosen = pickIds(req.body.containers, 'undo');
   const found = await Container.find({ _id: { $in: chosen }, status: 'Depot Out', sailDate: { $ne: null } }).select('booking').lean();
   if (!found.length) throw new AppError('None of the chosen containers have sailed. Press Refresh.', 409);
+  const finals = await finalBlsHolding(found.map((c) => c._id));
+  if (finals.length) {
+    throw new AppError(`Sailing cannot be undone while the BL is RFS or SOB. Change it back to DRAFT first. ${finals.join('; ')}`, 409);
+  }
   const { modifiedCount } = await Container.updateMany(
     { _id: { $in: found.map((c) => c._id) } },
     { $set: { sailDate: null, sailBy: null, sailVessel: null, sailVoyage: '' } }

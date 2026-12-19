@@ -6,6 +6,7 @@ import BillOfLading, { BL_TYPES, BL_STATUSES, HOLD_STATUSES } from '../models/Bi
 import Counter from '../models/Counter.js';
 import ExportInvoice from '../models/ExportInvoice.js';
 import { blPaymentStatus } from '../utils/blPayment.js';
+import { blNotReady } from '../utils/blReady.js';
 import { asyncHandler, AppError } from '../middleware/asyncHandler.js';
 import { toDate, blank, branchTimeZone } from '../utils/dates.js';
 
@@ -453,8 +454,11 @@ export const updateBl = asyncHandler(async (req, res) => {
     const bad = bl[k].split(/[,;\s]+/).filter(Boolean).find((e) => !EMAIL_RE.test(e));
     if (bad) throw new AppError(`${k === 'consigneeEmail' ? 'Consignee' : 'Notify'} email "${bad}" is not valid`);
   }
-  // A BL becomes RFS or SOB only once its invoice is approved and paid, or marked CREDIT.
+  // A BL becomes RFS only once all its containers are ported in, SOB once they have also sailed (Admin too),
+  // and either only once its invoice is approved and paid, or marked CREDIT.
   if (bl.blType !== wasType && bl.blType !== 'DRAFT') {
+    const notReady = await blNotReady(bl, bl.blType);
+    if (notReady) throw new AppError(notReady, 409);
     const pay = await blPaymentStatus(bl._id);
     if (!pay.ok) throw new AppError(`BL ${bl.blNo} cannot be made ${bl.blType}. ${pay.message}`, 409);
   }

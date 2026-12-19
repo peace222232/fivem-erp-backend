@@ -3,6 +3,7 @@ import Booking from '../models/Booking.js';
 import Container from '../models/Container.js';
 import { asyncHandler, AppError } from '../middleware/asyncHandler.js';
 import { toDate, todayLocal, fmtDay } from '../utils/dates.js';
+import { finalBlsHolding } from '../utils/blReady.js';
 
 // Export → Container Port IN: the day a container taken out of the depot reaches the port.
 // Left list: out of the depot, not at the port yet. Right list: at the port, not sailed yet.
@@ -128,6 +129,10 @@ export const undoPortIn = asyncHandler(async (req, res) => {
       `${sailed.map((c) => c.containerNo).join(', ')} already sailed. Undo it on Vessel Sailing first.`,
       409
     );
+  }
+  const finals = await finalBlsHolding(chosen);
+  if (finals.length) {
+    throw new AppError(`Port In cannot be undone while the BL is RFS or SOB. Change it back to DRAFT first. ${finals.join('; ')}`, 409);
   }
   const { modifiedCount } = await Container.updateMany(
     { _id: { $in: chosen }, status: 'Depot Out', portInDate: { $ne: null } },

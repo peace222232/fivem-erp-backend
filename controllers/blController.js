@@ -7,6 +7,7 @@ import Counter from '../models/Counter.js';
 import ExportInvoice from '../models/ExportInvoice.js';
 import { blPaymentStatus } from '../utils/blPayment.js';
 import { blNotReady } from '../utils/blReady.js';
+import { assertNoSwitchBl } from '../utils/switchBl.js';
 import { asyncHandler, AppError } from '../middleware/asyncHandler.js';
 import { toDate, blank, branchTimeZone } from '../utils/dates.js';
 
@@ -233,6 +234,8 @@ export const assignContainers = asyncHandler(async (req, res) => {
   const sources = await BillOfLading.find({ 'containers.container': { $in: chosen }, _id: { $ne: targetBl?._id } });
   sources.forEach((bl) => checkLock(bl, req.user));
   if (target === 'none' && !sources.length) throw new AppError('None of the chosen containers are on a BL');
+  // A 1st BL with a switch BL keeps its containers.
+  await assertNoSwitchBl([...sources, ...(targetBl ? [targetBl] : [])], 'its containers cannot be changed');
 
   // Keep the seals and weights already typed for a container when it moves to another BL.
   const kept = new Map();
@@ -289,6 +292,7 @@ export const mergeBl = asyncHandler(async (req, res) => {
   if (String(from.booking) !== String(into.booking)) throw new AppError('BLs can be merged only inside one booking');
   checkLock(from, req.user);
   checkLock(into, req.user);
+  await assertNoSwitchBl([from, into], 'it cannot be merged');
   await checkNoInvoice([from]);
 
   const moved = from.containers.map((c) => c.toObject());
@@ -462,6 +466,8 @@ export const updateBl = asyncHandler(async (req, res) => {
     const pay = await blPaymentStatus(bl._id);
     if (!pay.ok) throw new AppError(`BL ${bl.blNo} cannot be made ${bl.blType}. ${pay.message}`, 409);
   }
+  // A 1st BL with a switch BL stays RFS / SOB.
+  if (bl.blType === 'DRAFT' && wasType !== 'DRAFT') await assertNoSwitchBl([bl], 'it cannot go back to DRAFT');
   // Booking 360's "Final BL issued": when it first left DRAFT, and who did it.
   if (bl.blType === 'DRAFT') {
     bl.finalAt = null;

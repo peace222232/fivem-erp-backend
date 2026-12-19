@@ -10,6 +10,7 @@ import { BRANCHES, BRANCH_CODES } from '../utils/branches.js';
 import { currentBranch, runInBranch } from '../utils/branchModel.js';
 import { pickDate } from './portInController.js';
 import { tsCandidates, tsKey, parseKey, routeOf } from '../utils/transhipment.js';
+import { finalSwitchBlsHolding, fillSwitchBlsAfterSailing } from '../utils/switchBl.js';
 
 // Transhipment → T/S Vessel Arrived and T/S Vessel Sailing, for containers of any branch's bookings whose
 // T/S port belongs to this branch. Records are kept here (Transhipment); the booking's branch is never changed.
@@ -181,6 +182,10 @@ export const undoArrived = asyncHandler(async (req, res) => {
       409
     );
   }
+  const switchHeld = await finalSwitchBlsHolding(found);
+  if (switchHeld.length) {
+    throw new AppError(`T/S arrival cannot be undone while the switch BL is RFS or SOB: ${switchHeld.join('; ')}. Make the switch BL DRAFT first.`, 409);
+  }
   const { deletedCount } = await Transhipment.deleteMany({ _id: { $in: found.map((r) => r._id) }, sailedDate: null });
   res.json({ message: `T/S arrival undone for ${deletedCount} container(s)` });
 });
@@ -281,6 +286,8 @@ export const markSailed = asyncHandler(async (req, res) => {
     { _id: { $in: ids }, sailedDate: null },
     { $set: { sailedDate: loadDate, sailedBy: req.user._id, nextVessel, nextVoyage, operator, destAgent, pod } }
   );
+  // Switch BLs of these containers get the next vessel, voyage and POD in their empty boxes.
+  await fillSwitchBlsAfterSailing(keys.map((k) => recs.get(k)).filter(Boolean));
   res.json({ message: `${modifiedCount} container(s) sailed onwards on ${fmtDay(loadDate)}` });
 });
 
@@ -290,6 +297,10 @@ export const undoSailed = asyncHandler(async (req, res) => {
   const recs = await ownRecords({ container: { $in: keys.map((k) => parseKey(k).container) } });
   const found = keys.map((k) => recs.get(k)).filter((r) => r?.sailedDate);
   if (!found.length) throw new AppError('None of the chosen containers have sailed onwards. Press Refresh.', 409);
+  const switchHeld = await finalSwitchBlsHolding(found);
+  if (switchHeld.length) {
+    throw new AppError(`T/S sailing cannot be undone while the switch BL is RFS or SOB: ${switchHeld.join('; ')}. Make the switch BL DRAFT first.`, 409);
+  }
   // Not once it arrived at a later T/S port (in any branch).
   const blocked = [];
   for (const code of BRANCH_CODES) {

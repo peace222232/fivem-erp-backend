@@ -3,11 +3,12 @@ import Booking from '../models/Booking.js';
 import Container from '../models/Container.js';
 import BillOfLading from '../models/BillOfLading.js';
 import { tsStepsFor } from './transhipment.js';
+import { switchStepFor } from './switchBl.js';
 
 /**
  * The step bar of Booking 360, in this order:
  * Booked → DO (CRO) issued → Containers out → Draft BL Prepared → Container Port In → Vessel Sailed →
- * [T/S Arrived → T/S Sailed, for each T/S port of ours] →
+ * [T/S Arrived → T/S Sailed, for each T/S port of ours → Switch BL issued] →
  * Invoice approved → Invoice Paid → Final BL issued.
  *
  * Each step: { key, label, state: 'done' | 'pending' | 'credit', date, by, note }.
@@ -71,6 +72,7 @@ export async function bookingSteps(booking, containers, bls) {
 
   // Transhipment: T/S Arrived and T/S Sailed for each T/S port one of our branches works at (none for direct bookings).
   steps.push(...(await tsStepsFor(booking, containers, total).catch(() => [])));
+  steps.push(...(await switchStepFor(booking, bls).catch(() => [])));
 
   // Invoices: every BL must have an approved invoice, then be paid (or on CREDIT).
   const invoices = bls.length

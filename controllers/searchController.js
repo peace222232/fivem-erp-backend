@@ -2,17 +2,18 @@ import Booking from '../models/Booking.js';
 import Container, { LIVE, containerStage } from '../models/Container.js';
 import Client from '../models/Client.js';
 import Vessel from '../models/Vessel.js';
+import SwitchBl from '../models/SwitchBl.js';
 import { asyncHandler } from '../middleware/asyncHandler.js';
 
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
  * GET /api/search?q= — the Ctrl+K search box. Read-only; returns only what every signed-in user
- * can already see in the lists: bookings, containers, clients and vessels (a few of each).
+ * can already see in the lists: bookings, containers, clients, vessels and switch BLs (a few of each).
  */
 export const globalSearch = asyncHandler(async (req, res) => {
   const q = String(req.query.q || '').trim().slice(0, 60);
-  if (q.length < 2) return res.json({ bookings: [], containers: [], clients: [], vessels: [] });
+  if (q.length < 2) return res.json({ bookings: [], containers: [], clients: [], vessels: [], switchBls: [] });
   const rx = { $regex: escapeRegex(q), $options: 'i' };
 
   const clients = await Client.find({ $or: [{ partyName: rx }, { partyCode: rx }] })
@@ -21,7 +22,7 @@ export const globalSearch = asyncHandler(async (req, res) => {
     .limit(5)
     .lean();
 
-  const [bookings, containers, vessels] = await Promise.all([
+  const [bookings, containers, vessels, switchBls] = await Promise.all([
     Booking.find({
       $or: [
         { bookingNo: rx }, { doNo: rx }, { refNo: rx }, { portnetRefNo: rx },
@@ -51,6 +52,11 @@ export const globalSearch = asyncHandler(async (req, res) => {
       .sort({ vesselName: 1 })
       .limit(4)
       .lean(),
+    SwitchBl.find({ $or: [{ switchBlNo: rx }, { firstBlNo: rx }, { actBlNo: rx }] })
+      .select('switchBlNo firstBlNo bookingNo blType')
+      .sort({ createdAt: -1 })
+      .limit(4)
+      .lean(),
   ]);
 
   res.json({
@@ -76,5 +82,6 @@ export const globalSearch = asyncHandler(async (req, res) => {
     })),
     clients: clients.map((c) => ({ _id: c._id, code: c.partyCode, name: c.partyName })),
     vessels: vessels.map((v) => ({ _id: v._id, code: v.vesselCode, name: v.vesselName })),
+    switchBls: switchBls.map((s) => ({ _id: s._id, switchBlNo: s.switchBlNo, firstBlNo: s.firstBlNo, bookingNo: s.bookingNo, blType: s.blType })),
   });
 });

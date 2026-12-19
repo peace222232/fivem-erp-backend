@@ -6,6 +6,7 @@ import { asyncHandler, AppError } from '../middleware/asyncHandler.js';
 import { fmtDay } from '../utils/dates.js';
 import { pickIds, pickDate, withBookingInfo } from './portInController.js';
 import { finalBlsHolding } from '../utils/blReady.js';
+import { tsArrivedHolding } from '../utils/transhipment.js';
 
 // Export → Vessel Sailing: the day a vessel leaves with the containers that were ported in for it.
 // A container belongs to the vessel and voyage of its booking line. When every container a booking needs
@@ -175,6 +176,10 @@ export const undoSailed = asyncHandler(async (req, res) => {
   const finals = await finalBlsHolding(found.map((c) => c._id));
   if (finals.length) {
     throw new AppError(`Sailing cannot be undone while the BL is RFS or SOB. Change it back to DRAFT first. ${finals.join('; ')}`, 409);
+  }
+  const atTs = await tsArrivedHolding(found.map((c) => c._id));
+  if (atTs.length) {
+    throw new AppError(`Sailing cannot be undone after the container arrived at its transhipment port. Undo T/S Vessel Arrived there first: ${atTs.join('; ')}`, 409);
   }
   const { modifiedCount } = await Container.updateMany(
     { _id: { $in: found.map((c) => c._id) } },

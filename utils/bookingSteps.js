@@ -2,10 +2,12 @@ import ExportInvoice from '../models/ExportInvoice.js';
 import Booking from '../models/Booking.js';
 import Container from '../models/Container.js';
 import BillOfLading from '../models/BillOfLading.js';
+import { tsStepsFor } from './transhipment.js';
 
 /**
  * The step bar of Booking 360, in this order:
  * Booked → DO (CRO) issued → Containers out → Draft BL Prepared → Container Port In → Vessel Sailed →
+ * [T/S Arrived → T/S Sailed, for each T/S port of ours] →
  * Invoice approved → Invoice Paid → Final BL issued.
  *
  * Each step: { key, label, state: 'done' | 'pending' | 'credit', date, by, note }.
@@ -66,6 +68,9 @@ export async function bookingSteps(booking, containers, bls) {
 
   steps.push(containerStep('portIn', 'Container Port In', 'portInDate', 'portInBy', 'at the port'));
   steps.push(containerStep('sailed', 'Vessel Sailed', 'sailDate', 'sailBy', 'sailed'));
+
+  // Transhipment: T/S Arrived and T/S Sailed for each T/S port one of our branches works at (none for direct bookings).
+  steps.push(...(await tsStepsFor(booking, containers, total).catch(() => [])));
 
   // Invoices: every BL must have an approved invoice, then be paid (or on CREDIT).
   const invoices = bls.length
@@ -135,7 +140,7 @@ export async function bookingSteps(booking, containers, bls) {
  */
 export async function bookingStepsById(id) {
   const booking = await Booking.findById(id)
-    .select('bookingNo bookingDate createdAt createdBy croIssuedAt croIssuedBy lines.quantity status')
+    .select('bookingNo bookingDate createdAt createdBy croIssuedAt croIssuedBy lines.quantity status transhipment1.place transhipment2.place transhipment3.place')
     .populate([{ path: 'createdBy', select: 'name' }, { path: 'croIssuedBy', select: 'name' }])
     .lean();
   if (!booking) return null;

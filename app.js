@@ -20,6 +20,7 @@ import searchRoutes from './routes/searchRoutes.js';
 import blRoutes from './routes/blRoutes.js';
 import portInRoutes from './routes/portInRoutes.js';
 import vesselSailingRoutes from './routes/vesselSailingRoutes.js';
+import transhipmentRoutes from './routes/transhipmentRoutes.js';
 import userRoutes from './routes/userRoutes.js';
 import incomeChargeRoutes from './routes/incomeChargeRoutes.js';
 import exchangeRateRoutes from './routes/exchangeRateRoutes.js';
@@ -82,6 +83,7 @@ export function createApp() {
   app.use('/api/bl', blRoutes);
   app.use('/api/port-in', portInRoutes);
   app.use('/api/vessel-sailing', vesselSailingRoutes);
+  app.use('/api/transhipment', transhipmentRoutes);
   app.use('/api/users', userRoutes);
   app.use('/api/income-charges', incomeChargeRoutes);
   app.use('/api/exchange-rates', exchangeRateRoutes);

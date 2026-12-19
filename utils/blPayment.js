@@ -14,7 +14,15 @@ const inr = (n) => {
  * Returns { ok, message, invoices }; message says what is missing when ok is false.
  */
 export async function blPaymentStatus(blId) {
-  const list = await ExportInvoice.find({ bl: blId })
+  return paymentStatusOf(ExportInvoice, blId, 'No invoice yet: make the invoice in Bill Process → Export Invoice first.');
+}
+
+/**
+ * The same check for the invoices (Model) of one BL or switch BL. noInvoice: the message when there is none,
+ * or '' when a BL without an invoice is fine (a switch BL without a switch invoice).
+ */
+export async function paymentStatusOf(Model, blId, noInvoice) {
+  const list = await Model.find({ bl: blId })
     .select('invAct checked credit creditDate actualTotal paymentAmount tdsAmount balanceAmount payments.status')
     .sort({ createdAt: 1 })
     .lean();
@@ -30,9 +38,7 @@ export async function blPaymentStatus(blId) {
     }
     return { _id: i._id, invAct: i.invAct, checked: i.checked, credit: i.credit, creditDate: i.creditDate, actualTotal: i.actualTotal, balanceAmount: i.balanceAmount, paid, clear, pending };
   });
-  if (!invoices.length) {
-    return { ok: false, message: 'No invoice yet: make the invoice in Bill Process → Export Invoice first.', invoices };
-  }
+  if (!invoices.length) return { ok: !noInvoice, message: noInvoice || '', invoices };
   const pending = invoices.filter((i) => !i.clear).map((i) => i.pending);
   if (pending.length) {
     return {

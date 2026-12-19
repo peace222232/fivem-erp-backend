@@ -3,6 +3,8 @@ import Port from '../models/Port.js';
 import Booking from '../models/Booking.js';
 import Counter from '../models/Counter.js';
 import SwitchBl from '../models/SwitchBl.js';
+import SwitchInvoice from '../models/SwitchInvoice.js';
+import { paymentStatusOf } from '../utils/blPayment.js';
 import { TS_LEGS } from '../models/Transhipment.js';
 import { BL_TYPES, BL_STATUSES, HOLD_STATUSES } from '../models/BillOfLading.js';
 import { asyncHandler, AppError } from '../middleware/asyncHandler.js';
@@ -46,6 +48,9 @@ async function detail(sw) {
   if (fillFromTs(sw, ts)) await sw.save();
   await sw.populate([{ path: 'createdBy', select: 'name' }, { path: 'updatedBy', select: 'name' }, { path: 'tsPort', select: 'code name' }]);
   const o = sw.toObject();
+  const invoice = await SwitchInvoice.findOne({ bl: sw._id, kind: 'MAIN' })
+    .select('invAct checked credit creditDate actualTotal balanceAmount')
+    .lean();
   return {
     ...o,
     blNo: o.switchBlNo,
@@ -53,7 +58,9 @@ async function detail(sw) {
     booking: { _id: o.booking, bookingNo: o.bookingNo, deliveryAgent: { agentName: o.deliveryAgent } },
     vesselVoyage: vesselVoyage(o),
     ts,
-    canHold: false, // HOLD comes with the switch invoice (Part 3)
+    invoice, // the switch invoice (Bill Process → Switch Invoice), or null
+    canHold: Boolean(invoice), // HOLD only once the switch invoice exists
+    payment: await paymentStatusOf(SwitchInvoice, sw._id, ''),
   };
 }
 
@@ -219,8 +226,8 @@ export const updateSwitchBl = asyncHandler(async (req, res) => {
     if (!list.includes(b[k])) throw new AppError(`${LABELS[k]} is not valid`);
     sw[k] = b[k];
   }
-  // Until the switch invoice (Bill Process, Part 3) exists, a switch BL is always RELEASE.
-  if (sw.holdStatus === 'HOLD') {
+  // Until the switch invoice (Bill Process → Switch Invoice) exists, a switch BL is always RELEASE.
+  if (sw.holdStatus === 'HOLD' && !(await SwitchInvoice.exists({ bl: sw._id }))) {
     throw new AppError('A switch BL can be put on HOLD only once its switch invoice is made. Until then it stays RELEASE.', 409);
   }
   for (const k of ['consigneeEmail', 'notifyEmail']) {
@@ -231,6 +238,9 @@ export const updateSwitchBl = asyncHandler(async (req, res) => {
   if (sw.blType !== wasType && sw.blType !== 'DRAFT') {
     const msg = notReady(sw, await tsStatusOf(sw), sw.blType);
     if (msg) throw new AppError(msg, 409);
+    // With a switch invoice: only once it is approved and paid, or marked CREDIT. Without one: no payment needed.
+    const pay = await paymentStatusOf(SwitchInvoice, sw._id, '');
+    if (!pay.ok) throw new AppError(`Switch BL ${sw.switchBlNo} cannot be made ${sw.blType}. ${pay.message.replace('Export Invoice', 'Switch Invoice')}`, 409);
   }
   if (sw.blType === 'DRAFT') {
     sw.finalAt = null;
@@ -263,6 +273,8 @@ export const updateSwitchBl = asyncHandler(async (req, res) => {
 export const deleteSwitchBl = asyncHandler(async (req, res) => {
   const sw = await load(req.params.id);
   if (sw.blType !== 'DRAFT') throw new AppError(`Switch BL ${sw.switchBlNo} is ${sw.blType}. Make it DRAFT first, then delete it.`, 409);
+  const inv = await SwitchInvoice.findOne({ bl: sw._id }).select('invAct').lean();
+  if (inv) throw new AppError(`Switch BL ${sw.switchBlNo} has switch invoice ${inv.invAct}. Delete the invoice first (Bill Process → Switch Invoice), then the switch BL.`, 409);
   await sw.deleteOne();
   res.json({ message: `Switch BL ${sw.switchBlNo} deleted. BL ${sw.firstBlNo} can be changed again.` });
 });

@@ -1,6 +1,7 @@
 import IncomeCharge from '../models/IncomeCharge.js';
 import ExportInvoice from '../models/ExportInvoice.js';
 import ImportInvoice from '../models/ImportInvoice.js';
+import SwitchInvoice from '../models/SwitchInvoice.js';
 import ImportDetention from '../models/ImportDetention.js';
 import { asyncHandler, AppError } from '../middleware/asyncHandler.js';
 import { parseListQuery, pick } from '../utils/listQuery.js';
@@ -91,7 +92,7 @@ export const updateIncomeCharge = asyncHandler(async (req, res) => {
 export const deleteIncomeCharge = asyncHandler(async (req, res) => {
   const doc = await findOr404(req.params.id);
   if (doc.isOceanFreight) throw new AppError('The Ocean Freight charge cannot be deleted. Mark another charge as Ocean Freight first.');
-  if ((await ExportInvoice.exists({ 'lines.charge': doc._id })) || (await ImportInvoice.exists({ 'lines.charge': doc._id })) || (await ImportDetention.exists({ 'lines.charge': doc._id }))) {
+  if ((await ExportInvoice.exists({ 'lines.charge': doc._id })) || (await ImportInvoice.exists({ 'lines.charge': doc._id })) || (await ImportDetention.exists({ 'lines.charge': doc._id })) || (await SwitchInvoice.exists({ 'lines.charge': doc._id }))) {
     throw new AppError(`${doc.code} is used on invoices, so it cannot be deleted. Edit it and switch it off instead.`, 409);
   }
   await doc.deleteOne();

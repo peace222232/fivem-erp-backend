@@ -2,6 +2,7 @@ import Port from '../models/Port.js';
 import Booking from '../models/Booking.js';
 import BillOfLading from '../models/BillOfLading.js';
 import SwitchBl from '../models/SwitchBl.js';
+import SwitchInvoice from '../models/SwitchInvoice.js';
 import Transhipment, { TS_LEGS } from '../models/Transhipment.js';
 import { BRANCHES, BRANCH_CODES } from './branches.js';
 import { currentBranchCode, runInBranch } from './branchModel.js';
@@ -224,12 +225,21 @@ export async function switchStepFor(booking, bls) {
   }
   if (!port) return [];
   const all = [];
+  const invoices = [];
   let error = '';
   for (const code of new Set(BRANCH_CODES)) {
     try {
       all.push(
         ...(await runInBranch(code, () =>
           SwitchBl.find({ fromBranch: from, booking: booking._id }).select('firstBl switchBlNo finalAt finalBy').populate('finalBy', 'name').lean()
+        ))
+      );
+      invoices.push(
+        ...(await runInBranch(code, () =>
+          SwitchInvoice.find({ fromBranch: from, booking: booking._id })
+            .select('invAct checked credit creditDate actualTotal balanceAmount payments.status payments.approvedAt payments.approvedBy')
+            .populate('payments.approvedBy', 'name')
+            .lean()
         ))
       );
     } catch {
@@ -243,7 +253,7 @@ export async function switchStepFor(booking, bls) {
   const done = total > 0 && issued.length === total;
   let best = null;
   for (const s of issued) if (!best || s.finalAt > best.finalAt) best = s;
-  return [{
+  const steps = [{
     key: 'switchBl',
     label: `Switch BL issued (${port.name})`,
     state: done ? 'done' : 'pending',
@@ -251,5 +261,35 @@ export async function switchStepFor(booking, bls) {
     by: done ? nameOf(best.finalBy) : '',
     note: error || (done ? '' : total ? `${issued.length} of ${total} BLs` : 'No BL yet'),
   }];
+  // "Switch invoice paid": only when a switch invoice exists. Done when every one is approved and paid;
+  // CREDIT when the rest are approved and marked CREDIT.
+  if (invoices.length) steps.push({ key: 'switchPaid', label: `Switch invoice paid (${port.name})`, ...switchPaidState(invoices) });
+  return steps;
+}
+
+const isPaid = (i) => i.checked && i.actualTotal > 0 && i.balanceAmount <= 0.004;
+const day = (d) => {
+  const x = new Date(d);
+  return `${String(x.getUTCDate()).padStart(2, '0')}-${String(x.getUTCMonth() + 1).padStart(2, '0')}-${x.getUTCFullYear()}`;
+};
+
+function switchPaidState(invoices) {
+  const unpaid = invoices.filter((i) => !isPaid(i));
+  if (!unpaid.length) {
+    let best = null;
+    for (const i of invoices) {
+      for (const p of i.payments || []) if (p.status === 'APPROVED' && p.approvedAt && (!best || p.approvedAt > best.approvedAt)) best = p;
+    }
+    return { state: 'done', date: best?.approvedAt || null, by: nameOf(best?.approvedBy), note: '' };
+  }
+  if (unpaid.every((i) => i.checked && i.credit === 'CREDIT')) {
+    const due = unpaid.map((i) => i.creditDate).filter(Boolean).sort((a, b) => new Date(a) - new Date(b))[0];
+    return { state: 'credit', date: null, by: '', note: `CREDIT${due ? `: due ${day(due)}` : ''}` };
+  }
+  const waiting = unpaid.find((i) => !i.checked);
+  return {
+    state: 'pending', date: null, by: '',
+    note: waiting ? `${waiting.invAct} not approved yet` : `${invoices.length - unpaid.length} of ${invoices.length} paid`,
+  };
 }
 

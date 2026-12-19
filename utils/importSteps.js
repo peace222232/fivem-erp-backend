@@ -148,6 +148,7 @@ export async function importSteps(me, from, id) {
   return {
     ref: `${from}:${bl._id}`,
     blNo: bl.blNo,
+    booking: String(bl.booking),
     from: { code: from, name: fromName },
     to: { code: me.code, name: me.name },
     vessel: line?.vessel ? vesselKey(from, line.vessel._id || line.vessel, line.voyage) : '',

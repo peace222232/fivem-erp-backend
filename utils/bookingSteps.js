@@ -1,4 +1,7 @@
 import ExportInvoice from '../models/ExportInvoice.js';
+import Booking from '../models/Booking.js';
+import Container from '../models/Container.js';
+import BillOfLading from '../models/BillOfLading.js';
 
 /**
  * The step bar of Booking 360, in this order:
@@ -124,4 +127,29 @@ export async function bookingSteps(booking, containers, bls) {
   });
 
   return { steps, invoices: invoices.map((i) => ({ _id: i._id, bl: i.bl, invAct: i.invAct })) };
+}
+
+/**
+ * Booking 360's step bar for one booking of the current branch, loaded here (the import BL page of the other
+ * branch reads it through runInBranch). Same containers and BLs as Booking 360 uses. Null if there is no booking.
+ */
+export async function bookingStepsById(id) {
+  const booking = await Booking.findById(id)
+    .select('bookingNo bookingDate createdAt createdBy croIssuedAt croIssuedBy lines.quantity status')
+    .populate([{ path: 'createdBy', select: 'name' }, { path: 'croIssuedBy', select: 'name' }])
+    .lean();
+  if (!booking) return null;
+  const [containers, bls] = await Promise.all([
+    Container.find({ booking: booking._id, status: 'Depot Out' })
+      .select('outDate outBy portInDate portInBy sailDate sailBy')
+      .populate([{ path: 'outBy', select: 'name' }, { path: 'portInBy', select: 'name' }, { path: 'sailBy', select: 'name' }])
+      .lean(),
+    BillOfLading.find({ booking: booking._id })
+      .select('blNo blType containers.containerNo createdAt createdBy finalAt finalBy')
+      .populate([{ path: 'createdBy', select: 'name' }, { path: 'finalBy', select: 'name' }])
+      .sort({ createdAt: 1 })
+      .lean(),
+  ]);
+  const { steps } = await bookingSteps(booking, containers, bls);
+  return { bookingNo: booking.bookingNo, status: booking.status, steps };
 }

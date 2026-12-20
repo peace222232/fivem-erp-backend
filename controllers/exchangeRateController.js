@@ -1,6 +1,7 @@
 import ExchangeRate from '../models/ExchangeRate.js';
 import { asyncHandler, AppError } from '../middleware/asyncHandler.js';
 import { blank, toDate, todayLocal, fmtDay } from '../utils/dates.js';
+import { currentBranch } from '../utils/branchModel.js';
 
 const WHO = [
   { path: 'createdBy', select: 'name' },
@@ -11,6 +12,8 @@ const rateOf = (v) => {
   if (blank(v)) throw new AppError('Rate is required');
   const n = Number(v);
   if (!Number.isFinite(n) || n <= 0) throw new AppError('Rate must be a number above 0');
+  const max = currentBranch()?.maxRate ?? 1000;
+  if (n > max) throw new AppError(`Rate must be below ${max.toLocaleString('en-US')}`);
   if (Math.abs(Math.round(n * 10000) - n * 10000) > 1e-6) throw new AppError('Rate can have at most 4 decimals');
   return n;
 };

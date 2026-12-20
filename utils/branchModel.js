@@ -29,7 +29,7 @@ export const currentBranch = () => BRANCHES[currentBranchCode()] || null;
 
 function mustBranch() {
   const code = currentBranchCode();
-  if (!code) throw new AppError('Choose a branch (Mumbai or Dubai) first', 400, 'CHOOSE_BRANCH');
+  if (!code) throw new AppError('Choose a branch first', 400, 'CHOOSE_BRANCH');
   return code;
 }
 

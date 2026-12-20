@@ -9,7 +9,7 @@ import { blank } from '../utils/dates.js';
 import { INCOME_CHARGE_DEFAULTS } from '../utils/incomeChargeDefaults.js';
 import { currentBranch } from '../utils/branchModel.js';
 
-// Mumbai bills GST (with SAC codes); Dubai bills VAT and has no SAC codes. gstPercent holds either.
+// Mumbai bills GST (with SAC codes); Dubai and Bandar Abbas bill VAT and have no SAC codes. gstPercent holds either.
 const isVat = () => currentBranch()?.tax === 'VAT';
 const taxLabel = () => (isVat() ? 'VAT %' : 'GST %');
 
@@ -104,7 +104,7 @@ export const loadDefaultCharges = asyncHandler(async (req, res) => {
   if (await IncomeCharge.estimatedDocumentCount()) {
     throw new AppError('The Income Master already has charges. The starting list can only be loaded into an empty list.', 409);
   }
-  // Dubai: every charge starts at VAT 5% (changeable per charge here, and per line on each invoice), no SAC.
+  // Dubai: every charge starts at VAT 5%, Bandar Abbas: 10% (changeable per charge here, and per line on each invoice), no SAC.
   const vat = isVat() ? { gstPercent: currentBranch().defaultTaxPercent, sacCode: '' } : {};
   const docs = INCOME_CHARGE_DEFAULTS.map((d) => ({ ...d, ...vat, createdBy: req.user._id, updatedBy: req.user._id }));
   await IncomeCharge.insertMany(docs);

@@ -1,4 +1,5 @@
-// Money maths for export invoices. Amounts are in the branch's currency (INR / AED), rounded half-up to 2 decimals.
+// Money maths for export invoices. Amounts are in the branch's currency, rounded half-up to 2 decimals (INR, AED)
+// or to whole rials (IRR).
 
 /** Half-up to 2 decimals without binary surprises (8038.325 → 8038.33). */
 export function round2(n) {
@@ -7,19 +8,27 @@ export function round2(n) {
   return (sign * Math.round(Number(`${Math.abs(x).toFixed(10)}e2`))) / 100;
 }
 
+/** Half-up to the decimals of the branch's currency: 2, or 0 for rials. */
+export function roundTo(n, dp = 2) {
+  if (dp !== 0) return round2(n);
+  const x = Number(n) || 0;
+  return (x < 0 ? -1 : 1) * Math.round(Number(Math.abs(x).toFixed(6)));
+}
+
 /**
  * Works out one line. CGST and SGST are each half the GST %, worked out separately (as on the sample),
  * unless the GST Amount was typed by hand (gstManual), which is then split in two.
+ * dp: the decimals of the branch's currency.
  */
-export function calcLine(line, gstType) {
+export function calcLine(line, gstType, dp = 2) {
   const l = { ...line };
   const fx = l.currency === '$' ? Number(l.exRate) || 0 : 1;
-  l.amount = round2((Number(l.rate) || 0) * (Number(l.qty) || 0) * fx);
+  l.amount = roundTo((Number(l.rate) || 0) * (Number(l.qty) || 0) * fx, dp);
   const pct = Number(l.gstPercent) || 0;
   Object.assign(l, { cgstPercent: 0, cgstAmount: 0, sgstPercent: 0, sgstAmount: 0, igstPercent: 0, igstAmount: 0 });
   if (gstType === 'VAT') {
-    // Dubai: one VAT amount per line, not split.
-    l.gstAmount = l.gstManual ? round2(l.gstAmount) : round2((l.amount * pct) / 100);
+    // Dubai and Bandar Abbas: one VAT amount per line, not split.
+    l.gstAmount = roundTo(l.gstManual ? l.gstAmount : (l.amount * pct) / 100, dp);
   } else if (gstType === 'IGST') {
     l.gstAmount = l.gstManual ? round2(l.gstAmount) : round2((l.amount * pct) / 100);
     l.igstPercent = pct;

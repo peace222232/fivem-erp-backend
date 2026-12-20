@@ -15,7 +15,7 @@ import { blDetail } from './blController.js';
 /*
  * Import (view of other branches' BLs + this branch's own import records).
  * Mumbai sees BLs whose Port of Discharge (the booking's Port of Destination) is one of its import ports
- * (Nhava Sheva for now); Dubai sees BLs going to any UAE port. Drafts included. Each BL stays in the
+ * (Nhava Sheva for now); Dubai sees BLs going to any UAE port, Bandar Abbas to any Iranian port. Drafts included. Each BL stays in the
  * exporting branch's database and is only read here. This branch's own records — Cargo Arrival Notice (per BL)
  * and Vessel Arrived (per vessel and voyage) — are kept in this branch's database.
  */
@@ -48,7 +48,7 @@ export async function importBookingIds(here, pod = '') {
 
 export const here = () => {
   const b = currentBranch();
-  if (!b) throw new AppError('Choose a branch (Mumbai or Dubai) first', 400, 'CHOOSE_BRANCH');
+  if (!b) throw new AppError('Choose a branch first', 400, 'CHOOSE_BRANCH');
   return b;
 };
 

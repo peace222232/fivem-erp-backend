@@ -1,10 +1,11 @@
 import ExportInvoice from '../models/ExportInvoice.js';
 import { currentBranch } from './branchModel.js';
 
-/** ₹1,234.50 in Mumbai, AED 1,234.50 in Dubai. */
+/** ₹1,234.50 in Mumbai, AED 1,234.50 in Dubai, IRR 1,234,500,000 in Bandar Abbas. */
 const inr = (n) => {
   const cur = currentBranch()?.currency || 'INR';
-  const v = Number(n || 0).toLocaleString(cur === 'INR' ? 'en-IN' : 'en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const dp = currentBranch()?.decimals ?? 2;
+  const v = Number(n || 0).toLocaleString(cur === 'INR' ? 'en-IN' : 'en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp });
   return cur === 'INR' ? `₹${v}` : `${cur} ${v}`;
 };
 

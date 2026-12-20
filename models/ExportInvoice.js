@@ -7,7 +7,7 @@ const { ObjectId } = mongoose.Schema.Types;
 export const CREDIT_STATUSES = ['NO CREDIT', 'CREDIT'];
 export const GST_TYPES = ['CGST+SGST', 'IGST', 'VAT']; // VAT: Dubai, one VAT % per line, no split
 export const PAY_TYPES = ['CHEQUE', 'NEFT/RTGS', 'UPI', 'CASH'];
-export const PAY_CURRENCIES = ['INR', 'USD', 'AED']; // each branch offers its own two (see utils/branches.js)
+export const PAY_CURRENCIES = ['INR', 'USD', 'AED', 'IRR']; // each branch offers its own two (see utils/branches.js)
 export const PAY_STATUSES = ['PENDING', 'APPROVED'];
 
 const text = (max = 100) => ({ type: String, trim: true, maxlength: max, default: '' });
@@ -109,8 +109,8 @@ export const invoiceFields = () => ({
     partyCode: text(20),
     partyName: text(200),
     partyAddress: text(800),
-    partyGstin: text(15), // GSTIN in Mumbai, TRN in Dubai
-    partyState: text(60), // state in Mumbai, emirate in Dubai
+    partyGstin: text(20), // GSTIN in Mumbai, TRN in Dubai, tax number in Bandar Abbas
+    partyState: text(60), // state in Mumbai, emirate in Dubai, province in Bandar Abbas
     partyStateCode: text(2),
     shipper: text(150),
     shipperAddress: text(600),
@@ -144,7 +144,7 @@ export const invoiceFields = () => ({
     igstAmount: money,
     totalAmount: money, // amount + GST
     roundOff: money,
-    actualTotal: money, // rounded to the rupee in Mumbai; Dubai keeps the fils
+    actualTotal: money, // rounded to the rupee in Mumbai and the rial in Bandar Abbas; Dubai keeps the fils
 
     // Payments received (entered by Accounts or Admin); the three totals below are their sums.
     payments: { type: [paymentSchema], default: [] },

@@ -6,7 +6,7 @@ import ImportDo from '../models/ImportDo.js';
 import ImportDepotIn from '../models/ImportDepotIn.js';
 import ImportDetention from '../models/ImportDetention.js';
 import { BRANCHES, BRANCH_CODES } from './branches.js';
-import { currentBranchCode, runInBranch } from './branchModel.js';
+import { currentBranch, currentBranchCode, runInBranch } from './branchModel.js';
 import { importPortFilter, vesselKey } from '../controllers/importBlController.js';
 import { readSourceBl } from '../controllers/importInvoiceController.js';
 import { blTerms, releaseOf, holdOf } from '../controllers/importDoController.js';
@@ -26,7 +26,10 @@ const fmt = (d) => {
   const x = new Date(d);
   return `${String(x.getUTCDate()).padStart(2, '0')}-${String(x.getUTCMonth() + 1).padStart(2, '0')}-${x.getUTCFullYear()}`;
 };
-const money = (n) => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const money = (n) => {
+  const dp = currentBranch()?.decimals ?? 2;
+  return Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp });
+};
 const isPaid = (i) => i.checked && i.balanceAmount <= 0.004;
 
 /** The latest approved payment of these invoices: { date, by }. */

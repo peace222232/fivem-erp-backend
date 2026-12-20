@@ -7,7 +7,7 @@ import IncomeCharge from '../models/IncomeCharge.js';
 import Counter from '../models/Counter.js';
 import { asyncHandler, AppError } from '../middleware/asyncHandler.js';
 import { blank, todayLocal, toDate } from '../utils/dates.js';
-import { calcLine, calcTotals, financialYear, round2 } from '../utils/invoiceMath.js';
+import { calcLine, calcTotals, financialYear, round2, roundTo } from '../utils/invoiceMath.js';
 
 /*
  * What the export invoice (Bill Process → Export Invoice) and the import invoice (Bill Process → Import Invoice)
@@ -18,12 +18,17 @@ import { calcLine, calcTotals, financialYear, round2 } from '../utils/invoiceMat
 export const COMPANY_STATE_CODE = '27'; // FIVEM is in Maharashtra: same state → CGST + SGST, else IGST
 
 export const isId = (v) => mongoose.isValidObjectId(v);
-// The branch being worked in: Mumbai bills GST in INR, Dubai bills VAT in AED.
+// The branch being worked in: Mumbai bills GST in INR, Dubai VAT in AED, Bandar Abbas VAT in IRR.
 export const br = () => currentBranch() || BRANCHES.MUM;
 export const isVat = () => br().tax === 'VAT';
 export const taxWord = () => (isVat() ? 'VAT' : 'GST');
-/** Money for messages: ₹1234.5 in Mumbai, AED 1234.5 in Dubai. */
-export const cash = (n) => (br().currency === 'INR' ? `₹${n}` : `${br().currency} ${n}`);
+/** Decimals of the branch's currency: 2, or 0 for rials. */
+export const decimals = () => br().decimals ?? 2;
+/** Money for messages: ₹1234.5 in Mumbai, AED 1234.5 in Dubai, IRR 1,234,500,000 in Bandar Abbas. */
+export const cash = (n) => {
+  if (br().currency === 'INR') return `₹${n}`;
+  return `${br().currency} ${decimals() === 0 ? Number(n).toLocaleString('en-US', { maximumFractionDigits: 0 }) : n}`;
+};
 export const groupKey = (size, type) => `${size || ''}|${type || ''}`;
 
 /** Container size/type groups on a BL, e.g. [{ size: '20', containerType: 'GP', qty: 2 }]. */
@@ -57,13 +62,13 @@ export function partyTax(party) {
 export function recalc(inv, { clearManual = false } = {}) {
   inv.lines = inv.lines.map((l) => {
     const plain = typeof l.toObject === 'function' ? l.toObject() : l;
-    return calcLine(clearManual ? { ...plain, gstManual: false } : plain, inv.gstType);
+    return calcLine(clearManual ? { ...plain, gstManual: false } : plain, inv.gstType, decimals());
   });
   // Only payments Accounts has checked and approved count.
   const ok = (inv.payments || []).filter((p) => p.status === 'APPROVED');
   const paid = round2(ok.reduce((s, p) => s + p.amount, 0));
   const tds = round2(ok.reduce((s, p) => s + p.tds, 0));
-  Object.assign(inv, calcTotals(inv.lines, paid, tds, { roundToWhole: inv.gstType !== 'VAT' }));
+  Object.assign(inv, calcTotals(inv.lines, paid, tds, { roundToWhole: br().roundTotal }));
 }
 
 /** Charges cannot change once money has been received against them. */
@@ -127,7 +132,7 @@ export const num = (v, label, { min = 0, max = 1e10, dp = 4 } = {}) => {
   if (!Number.isFinite(n)) throw new AppError(`${label} must be a number`);
   if (n < min) throw new AppError(`${label} cannot be below ${min}`);
   if (n > max) throw new AppError(`${label} is too large`);
-  if (Math.abs(Math.round(n * 10 ** dp) - n * 10 ** dp) > 1e-6) throw new AppError(`${label} can have at most ${dp} decimals`);
+  if (Math.abs(Math.round(n * 10 ** dp) - n * 10 ** dp) > 1e-6) throw new AppError(dp === 0 ? `${label} must be a whole number` : `${label} can have at most ${dp} decimals`);
   return n;
 };
 
@@ -172,12 +177,12 @@ export function invoiceHandlers({ Model, view, populate, beforeApprove = () => {
     const currency = b.currency === '$' ? '$' : b.currency === 'C' ? 'C' : null;
     if (!currency) throw new AppError('ct must be C or $');
     const qty = num(b.qty, 'Qty', { max: 9999, dp: 2 });
-    const rate = num(b.rate, 'Rate', { max: 1e9, dp: 2 });
+    const rate = num(b.rate, 'Rate', currency === 'C' && decimals() === 0 ? { max: br().maxAmount, dp: 0 } : { max: 1e9, dp: 2 });
     const gstPercent = num(b.gstPercent, `${taxWord()} %`, { max: 40, dp: 2 });
-    const exRate = currency === '$' ? num(b.exRate, 'Currency rate/$', { max: 1000, dp: 4 }) : 1;
+    const exRate = currency === '$' ? num(b.exRate, 'Currency rate/$', { max: br().maxRate, dp: 4 }) : 1;
     if (currency === '$' && rate > 0 && !exRate) throw new AppError('Enter the Currency rate/$ for a $ line');
     const manual = !blank(b.gstAmount);
-    const gstAmount = manual ? num(b.gstAmount, `${taxWord()} Amount`, { max: 1e10, dp: 2 }) : 0;
+    const gstAmount = manual ? num(b.gstAmount, `${taxWord()} Amount`, { max: br().maxAmount, dp: decimals() }) : 0;
 
     const idx = inv.lines.findIndex((l) => String(l.charge) === String(charge._id) && l.size === size && l.containerType === containerType);
     if (!rate || !qty) {
@@ -199,7 +204,7 @@ export function invoiceHandlers({ Model, view, populate, beforeApprove = () => {
         gstAmount,
         gstManual: manual,
       };
-      const done = calcLine(line, inv.gstType);
+      const done = calcLine(line, inv.gstType, decimals());
       if (manual && gstAmount > done.amount) throw new AppError(`${taxWord()} Amount cannot be more than the Amount`);
       if (idx >= 0) inv.lines.splice(idx, 1, done);
       else inv.lines.push(done);
@@ -279,7 +284,7 @@ export function invoiceHandlers({ Model, view, populate, beforeApprove = () => {
       banks: br().banks,
       branches: agents.map((a) => ({ code: a.agentCode, name: a.agentName })),
       currencies: br().payCurrencies,
-      tds: !isVat(), // TDS is Indian; Dubai payments have none
+      tds: !isVat(), // TDS is Indian; Dubai and Bandar Abbas payments have none
       payTypes: PAY_TYPES,
     });
   });
@@ -298,20 +303,22 @@ export function invoiceHandlers({ Model, view, populate, beforeApprove = () => {
     const payDate = toDate(b.payDate, 'Payment Date') || todayLocal();
     if (payDate > todayLocal()) throw new AppError('Payment Date cannot be in the future');
     if (!PAY_TYPES.includes(b.payType)) throw new AppError(`Payment Type must be ${PAY_TYPES.join(', ')}`);
-    if (isVat() && b.payType === 'UPI') throw new AppError('UPI is not used in Dubai. Choose Cash, Cheque or Bank transfer.');
+    if (isVat() && b.payType === 'UPI') throw new AppError(`UPI is not used in ${br().name}. Choose Cash, Cheque or Bank transfer.`);
     const currency = b.currency || br().currency;
     if (!br().payCurrencies.includes(currency)) throw new AppError(`Currency must be ${br().payCurrencies.join(' or ')}`);
-    const fxRate = currency === 'USD' ? num(b.fxRate, 'EX.Rate', { max: 1000, dp: 4 }) : 1;
+    const fxRate = currency === 'USD' ? num(b.fxRate, 'EX.Rate', { max: br().maxRate, dp: 4 }) : 1;
     if (!fxRate) throw new AppError('Enter the EX.Rate for a USD payment');
-    const amountFc = num(b.amount, 'Payment Amount', { dp: 2 });
+    const amountFc = num(b.amount, 'Payment Amount', { max: br().maxAmount, dp: currency === 'USD' ? 2 : decimals() });
     const tdsFc = num(b.tds, 'TDS Amount', { dp: 2 });
-    if (isVat() && tdsFc) throw new AppError('There is no TDS in Dubai. Leave the TDS Amount empty.');
+    if (isVat() && tdsFc) throw new AppError(`There is no TDS in ${br().name}. Leave the TDS Amount empty.`);
     if (amountFc + tdsFc <= 0) throw new AppError('Enter the Payment Amount or the TDS Amount');
-    const amount = round2(amountFc * fxRate);
+    let amount = roundTo(amountFc * fxRate, decimals());
     const tds = round2(tdsFc * fxRate);
 
     const entered = round2(inv.payments.reduce((s, p) => s + p.amount + p.tds, 0));
     const room = round2(inv.actualTotal - entered);
+    // One US cent is thousands of rials, so a USD payment can miss the rial total by a little. Within half a cent it pays the rest in full.
+    if (currency === 'USD' && decimals() === 0 && room > 0 && Math.abs(room - amount) <= fxRate * 0.005 + 1) amount = room;
     if (round2(amount + tds) > room) {
       const waiting = inv.payments.some((p) => p.status === 'PENDING') ? ' (counting payments waiting for check)' : '';
       throw new AppError(`Payment + TDS (${cash(round2(amount + tds))}) is more than what is left to pay: ${cash(room)}${waiting}`);

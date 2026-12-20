@@ -20,6 +20,7 @@ export const partyFields = {
   gstNo: { ...str, uppercase: true },
   mail: { type: Boolean, default: true },
   // Dubai (UAE) parties: VAT Tax Registration Number, emirate and P.O. Box in place of GSTIN, state and PIN.
+  // Bandar Abbas (Iran) keeps its tax number in trn and the province in emirate.
   trn: str,
   emirate: str,
   poBox: str,

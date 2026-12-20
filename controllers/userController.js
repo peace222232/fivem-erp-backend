@@ -39,7 +39,7 @@ const checkBranches = (v) => {
   const list = [...new Set((Array.isArray(v) ? v : []).map((x) => String(x).toUpperCase()))];
   const bad = list.find((c) => !BRANCHES[c]);
   if (bad) throw new AppError(`Unknown branch ${bad}`);
-  if (!list.length) throw new AppError('Tick at least one branch (Mumbai or Dubai)');
+  if (!list.length) throw new AppError('Tick at least one branch');
   return BRANCH_CODES.filter((c) => list.includes(c));
 };
 

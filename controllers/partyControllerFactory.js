@@ -3,7 +3,7 @@ import { asyncHandler, AppError } from '../middleware/asyncHandler.js';
 import { nextCode } from '../models/Counter.js';
 import { validateParty } from '../utils/validators.js';
 import { currentBranch } from '../utils/branchModel.js';
-import { EMIRATES } from '../utils/branches.js';
+import { EMIRATES, regionsOf } from '../utils/branches.js';
 import { parseListQuery, paginate, pick } from '../utils/listQuery.js';
 
 const COMMON_FIELDS = [
@@ -28,7 +28,11 @@ export function makePartyController({ Model, codeField, nameField, prefix, label
 
   const checkPartyErrors = (data) => {
     const branch = currentBranch();
-    const errors = validateParty(data, { defaultCountry: branch?.country || 'India', emirates: EMIRATES });
+    const errors = validateParty(data, {
+      defaultCountry: branch?.country || 'India',
+      countryCode: branch?.countryCode || 'IN',
+      regions: branch?.countryCode === 'IR' ? regionsOf(branch) : EMIRATES,
+    });
     if (errors.length) throw new AppError(errors.join(', '), 400, errors);
   };
 

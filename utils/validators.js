@@ -8,6 +8,8 @@ export const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export const TRN_REGEX = /^\d{15}$/;
 export const isUae = (country) => /^(united arab emirates|uae|ae|u\.a\.e\.?)$/i.test(String(country || '').trim());
+export const isIran = (country) => /^(iran|ir|irn|i\.?r\.? ?iran|islamic republic of iran|iran,? islamic republic of)$/i.test(String(country || '').trim());
+export const IRAN_TAX_NO_REGEX = /^[A-Z0-9-]{5,20}$/;
 export const isIndia = (country) => !country || /^(india|in|ind)$/i.test(String(country).trim());
 
 /** IMO numbers are 7 digits; the last digit is a check digit. */
@@ -47,9 +49,10 @@ export function containerNoProblem(value) {
 /**
  * Normalises and validates a Client / Consignee payload in place.
  * Indian tax / postal checks only apply when the country is India.
+ * trn and emirate hold the UAE's TRN and emirate, or Iran's tax number and province (countryCode 'IR').
  * Returns a list of error messages (empty when valid).
  */
-export function validateParty(data, { defaultCountry = 'India', emirates = [] } = {}) {
+export function validateParty(data, { defaultCountry = 'India', countryCode = '', regions = [] } = {}) {
   const errors = [];
   const upper = ['panNo', 'gstNo', 'serviceTaxNo'];
   for (const f of upper) if (typeof data[f] === 'string') data[f] = data[f].trim().toUpperCase();
@@ -84,9 +87,11 @@ export function validateParty(data, { defaultCountry = 'India', emirates = [] } 
       }
     }
   }
-  if (data.trn && !TRN_REGEX.test(data.trn)) errors.push('TRN must be 15 digits');
-  if (data.emirate && isUae(data.country) && emirates.length && !emirates.includes(data.emirate)) {
-    errors.push(`Emirate must be one of: ${emirates.join(', ')}`);
+  const iran = countryCode === 'IR';
+  if (data.trn && iran && !IRAN_TAX_NO_REGEX.test(data.trn)) errors.push('Tax No must be 5 to 20 letters, digits or dashes');
+  if (data.trn && !iran && !TRN_REGEX.test(data.trn)) errors.push('TRN must be 15 digits');
+  if (data.emirate && (iran ? isIran : isUae)(data.country) && regions.length && !regions.includes(data.emirate)) {
+    errors.push(`${iran ? 'Province' : 'Emirate'} must be one of: ${regions.join(', ')}`);
   }
   return errors;
 }

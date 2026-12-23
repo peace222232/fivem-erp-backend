@@ -90,6 +90,13 @@ export function branchModel(name, schema) {
   });
 }
 
+/** True when another branch already has a record with this value, e.g. usedElsewhere('BillOfLading', 'blNo', no). */
+export async function usedElsewhere(name, field, value) {
+  const others = BRANCH_CODES.filter((c) => c !== currentBranchCode());
+  const found = await Promise.all(others.map((c) => connectionFor(c).model(name).exists({ [field]: value })));
+  return found.some(Boolean);
+}
+
 /** Opens every branch's database and builds its indexes (call once after connecting). */
 export async function initBranches() {
   for (const { conn } of allBranchConnections()) {

@@ -3,7 +3,6 @@ import SwitchInvoice from '../models/SwitchInvoice.js';
 import SwitchBl from '../models/SwitchBl.js';
 import Booking from '../models/Booking.js';
 import Client from '../models/Client.js';
-import Counter from '../models/Counter.js';
 import { BRANCHES } from '../utils/branches.js';
 import { runInBranch } from '../utils/branchModel.js';
 import { asyncHandler, AppError } from '../middleware/asyncHandler.js';
@@ -12,7 +11,7 @@ import { financialYear, yymm, blActOf } from '../utils/invoiceMath.js';
 import { rateOn } from './exchangeRateController.js';
 import { polPart } from './blController.js';
 import {
-  isId, br, blGroups, joinAddress, partyTax, recalc, checkNoPayments, unapprove, linesForGroups, chargesFor,
+  isId, br, nextInvoiceNo, blGroups, joinAddress, partyTax, recalc, checkNoPayments, unapprove, linesForGroups, chargesFor,
   containersChanged, invoiceHandlers,
 } from './invoiceShared.js';
 
@@ -217,13 +216,12 @@ async function makeInvoice(id, user, today, rate) {
   const snap = await swSnapshot(sw);
   const client = await suggestClient(sw.shipper);
   const fy = financialYear(today, br().yearStartMonth);
-  const { seq } = await Counter.findOneAndUpdate({ _id: `switchInvoice:${fy}` }, { $inc: { seq: 1 } }, { new: true, upsert: true });
+  const no = await nextInvoiceNo('SwitchInvoice', `switchInvoice:${fy}`, (n) => `SW${polPart(snap.pol)}${yymm(today)}${n}`);
   const inv = new SwitchInvoice({
     ...snap,
     ...partySnapshot(client),
-    invoiceNo: seq,
+    ...no,
     financialYear: fy,
-    invAct: `SW${polPart(snap.pol)}${yymm(today)}${String(seq).padStart(3, '0')}`,
     invoiceDate: today,
     exRate: rate.usdInr,
     createdBy: user._id,

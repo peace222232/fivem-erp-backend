@@ -5,21 +5,18 @@ import Booking from '../models/Booking.js';
 import Container from '../models/Container.js';
 import Vessel from '../models/Vessel.js';
 import IncomeCharge from '../models/IncomeCharge.js';
-import Counter from '../models/Counter.js';
 import { asyncHandler, AppError } from '../middleware/asyncHandler.js';
 import { todayLocal } from '../utils/dates.js';
 import { financialYear, yymm, blActOf } from '../utils/invoiceMath.js';
 import { rateOn } from './exchangeRateController.js';
 import { polPart } from './blController.js';
 import {
-  COMPANY_STATE_CODE, isId, br, blGroups, joinAddress, partyTax, recalc, checkNoPayments, unapprove, linesForGroups,
+  isId, br, nextInvoiceNo, blGroups, joinAddress, partyTax, recalc, checkNoPayments, unapprove, linesForGroups,
   freightLine, chargesFor, containersChanged, invoiceHandlers,
 } from './invoiceShared.js';
 
 // Bill Process → Export Invoice. One invoice per BL, made from the BL, its DO and the Income Master.
 // Charges, Checker, print, credit and payments work as in invoiceShared.js (the import invoice uses them too).
-
-export { COMPANY_STATE_CODE };
 
 const WHO = [
   { path: 'checkedBy', select: 'name' },
@@ -205,12 +202,11 @@ async function makeInvoice(blId, user, today, rate, freightCharge) {
   if (await ExportInvoice.exists({ bl: ctx.bl._id, kind: 'MAIN' })) throw new AppError(`BL ${ctx.bl.blNo} already has an invoice`, 409);
 
   const fy = financialYear(today, br().yearStartMonth);
-  const { seq } = await Counter.findOneAndUpdate({ _id: `exportInvoice:${fy}` }, { $inc: { seq: 1 } }, { new: true, upsert: true });
+  const no = await nextInvoiceNo('ExportInvoice', `exportInvoice:${fy}`, (n) => `${ctx.invPrefix}${yymm(today)}${n}`);
   const inv = new ExportInvoice({
     ...ctx.snapshot,
-    invoiceNo: seq,
+    ...no,
     financialYear: fy,
-    invAct: `${ctx.invPrefix}${yymm(today)}${String(seq).padStart(3, '0')}`,
     invoiceDate: today,
     exRate: rate.usdInr,
     createdBy: user._id,

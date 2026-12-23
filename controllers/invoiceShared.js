@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 import { PAY_TYPES } from '../models/ExportInvoice.js';
-import { currentBranch } from '../utils/branchModel.js';
+import { currentBranch, usedElsewhere } from '../utils/branchModel.js';
 import { BRANCHES } from '../utils/branches.js';
 import Agent from '../models/Agent.js';
 import IncomeCharge from '../models/IncomeCharge.js';
@@ -15,10 +15,8 @@ import { calcLine, calcTotals, financialYear, round2, roundTo } from '../utils/i
  * model and its own "view" (what the page gets back).
  */
 
-export const COMPANY_STATE_CODE = '27'; // FIVEM is in Maharashtra: same state → CGST + SGST, else IGST
-
 export const isId = (v) => mongoose.isValidObjectId(v);
-// The branch being worked in: Mumbai bills GST in INR, Dubai VAT in AED, Bandar Abbas VAT in IRR.
+// The branch being worked in: Mumbai and Mundra bill GST in INR, Dubai VAT in AED, Bandar Abbas VAT in IRR.
 export const br = () => currentBranch() || BRANCHES.MUM;
 export const isVat = () => br().tax === 'VAT';
 export const taxWord = () => (isVat() ? 'VAT' : 'GST');
@@ -54,8 +52,20 @@ export function partyTax(party) {
     partyGstin: (isVat() ? p.trn : p.gstNo) || '',
     partyState: (isVat() ? p.emirate : p.state) || '',
     partyStateCode: isVat() ? '' : stateCode,
-    gstType: isVat() ? 'VAT' : stateCode && stateCode !== COMPANY_STATE_CODE ? 'IGST' : stateCode ? 'CGST+SGST' : 'IGST',
+    gstType: isVat() ? 'VAT' : stateCode && stateCode !== br().stateCode ? 'IGST' : stateCode ? 'CGST+SGST' : 'IGST',
   };
+}
+
+/**
+ * The next running number of `counter` and the invoice number `actOf(n)` made from it. A number another branch has
+ * already printed is passed over (Mumbai's older bookings loading at Mundra give the same MUN… numbers as Mundra).
+ */
+export async function nextInvoiceNo(model, counter, actOf) {
+  for (;;) {
+    const { seq } = await Counter.findOneAndUpdate({ _id: counter }, { $inc: { seq: 1 } }, { new: true, upsert: true });
+    const invAct = actOf(String(seq).padStart(3, '0'));
+    if (!(await usedElsewhere(model, 'invAct', invAct))) return { invoiceNo: seq, invAct };
+  }
 }
 
 /** Recomputes every line (dropping hand-typed GST if `clearManual`) and the totals. */

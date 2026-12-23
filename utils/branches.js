@@ -14,6 +14,7 @@ export const BRANCHES = {
     timeZone: 'Asia/Kolkata',
     country: 'India',
     countryCode: 'IN',
+    stateCode: '27', // Maharashtra: a party in the same state gets CGST + SGST, any other IGST
     currency: 'INR',
     tax: 'GST', // CGST + SGST or IGST by state, SAC codes, TDS
     yearStartMonth: 3, // invoice and receipt numbers run April–March
@@ -22,7 +23,8 @@ export const BRANCHES = {
     decimals: 2, // paise
     maxRate: 1000, // highest USD → INR rate accepted (catches typing mistakes)
     maxAmount: 1e10,
-    // Ports whose arriving BLs this branch imports (Port of Discharge codes). Part 2 (Import) uses these.
+    // The branch's own ports: bookings loading here are made in this portal, BLs arriving here are in its Import, and
+    // cargo changing vessel here is in its Transhipment. importCountry = every port of that country.
     importPorts: ['INNSA'],
     importCountry: '',
     payCurrencies: ['INR', 'USD'],
@@ -98,9 +100,48 @@ export const BRANCHES = {
       swift: PLACEHOLDER('SWIFT'),
     },
   },
+  MUN: {
+    code: 'MUN',
+    name: 'Mundra',
+    dbSuffix: '_mundra',
+    timeZone: 'Asia/Kolkata',
+    country: 'India',
+    countryCode: 'IN',
+    stateCode: '24', // Gujarat
+    currency: 'INR',
+    tax: 'GST', // as in Mumbai, but billed from Gujarat
+    yearStartMonth: 3,
+    roundTotal: true,
+    defaultTaxPercent: 18,
+    decimals: 2,
+    maxRate: 1000,
+    maxAmount: 1e10,
+    importPorts: ['INMUN', 'INIXY', 'INHZA', 'INPAV'], // Mundra, Kandla, Hazira, Pipavav
+    importCountry: '',
+    payCurrencies: ['INR', 'USD'],
+    banks: [{ code: 'ICICI-CHEMBUR', label: 'ICICI BANK – CHEMBUR BRANCH – A/C 109805003079' }], // Mumbai's account
+    // The same company as Mumbai with its own Gujarat address and GSTIN.
+    company: {
+      name: 'FIVEM SHIPPING AGENCY PVT. LTD.',
+      address: PLACEHOLDER('MUNDRA ADDRESS'),
+      phone: PLACEHOLDER('PHONE'),
+      email: PLACEHOLDER('EMAIL'),
+      pan: 'ATPCS5644M',
+      gstin: PLACEHOLDER('GUJARAT GSTIN'),
+      cin: 'D46805MH2018YEW678936',
+    },
+  },
 };
 
 export const BRANCH_CODES = Object.keys(BRANCHES);
+
+/** The branch a port belongs to (see importPorts), or null for a port of no branch, e.g. Chennai or Singapore. */
+export const branchOfPort = (code) =>
+  BRANCH_CODES.find((c) => {
+    const { importPorts, importCountry } = BRANCHES[c];
+    return importPorts.includes(code) || Boolean(importCountry && String(code || '').startsWith(importCountry));
+  }) || null;
+
 export const DEFAULT_BRANCH = 'MUM';
 export const EMIRATES = ['Abu Dhabi', 'Dubai', 'Sharjah', 'Ajman', 'Umm Al Quwain', 'Ras Al Khaimah', 'Fujairah'];
 export const IRAN_PROVINCES = [

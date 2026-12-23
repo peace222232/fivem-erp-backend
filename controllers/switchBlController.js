@@ -10,7 +10,7 @@ import { BL_TYPES, BL_STATUSES, HOLD_STATUSES } from '../models/BillOfLading.js'
 import { asyncHandler, AppError } from '../middleware/asyncHandler.js';
 import { toDate, blank } from '../utils/dates.js';
 import { BRANCHES } from '../utils/branches.js';
-import { currentBranch, runInBranch } from '../utils/branchModel.js';
+import { currentBranch, runInBranch, usedElsewhere } from '../utils/branchModel.js';
 import { ownPortIds } from '../utils/transhipment.js';
 import { firstBlCandidates, parseFirstKey, switchLeg, switchBlsOf, tsStatusOf, fillFromTs } from '../utils/switchBl.js';
 import { blDetail, polPart, mmyy } from './blController.js';
@@ -22,10 +22,13 @@ const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const fromName = (code) => BRANCHES[code]?.name || code;
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
-/** FVM/SW/<T/S port>/<MMYY>/<running no>, e.g. FVM/SW/JEA/1226/0001. One running number per branch. */
+/** FVM/SW/<T/S port>/<MMYY>/<running no>, e.g. FVM/SW/JEA/1226/0001. One running number per branch; numbers another branch gave are passed over. */
 async function nextSwitchNo(portCode) {
-  const { seq } = await Counter.findOneAndUpdate({ _id: 'switchBl' }, { $inc: { seq: 1 } }, { new: true, upsert: true });
-  return `FVM/SW/${polPart(portCode)}/${mmyy()}/${String(seq).padStart(4, '0')}`;
+  for (;;) {
+    const { seq } = await Counter.findOneAndUpdate({ _id: 'switchBl' }, { $inc: { seq: 1 } }, { new: true, upsert: true });
+    const no = `FVM/SW/${polPart(portCode)}/${mmyy()}/${String(seq).padStart(4, '0')}`;
+    if (!(await usedElsewhere('SwitchBl', 'switchBlNo', no))) return no;
+  }
 }
 
 function checkLock(sw, user) {

@@ -14,6 +14,8 @@ import { asyncHandler, AppError } from '../middleware/asyncHandler.js';
 import { blank, toDate } from '../utils/dates.js';
 import { bookingSteps } from '../utils/bookingSteps.js';
 import { importProgressFor } from '../utils/importSteps.js';
+import { BRANCHES, branchOfPort } from '../utils/branches.js';
+import { currentBranchCode } from '../utils/branchModel.js';
 
 const COLLATION = { locale: 'en', numericOrdering: true };
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -112,7 +114,14 @@ function cleanBooking(body) {
 
 /* ---------- checks against the masters ---------- */
 
-async function checkReferences(b, excludeId) {
+/** The other portal a loading port belongs to ("Mundra"), or '' when bookings loading there can be made here. */
+function otherPortal(portCode) {
+  const owner = branchOfPort(portCode);
+  return owner && owner !== currentBranchCode() ? BRANCHES[owner].name : '';
+}
+
+/** `existing`: the stored booking when one is being changed. */
+async function checkReferences(b, existing) {
   const errors = [];
 
   if (b.doValidity && b.bookingDate && b.doValidity < b.bookingDate) errors.push('DO Validity cannot be before the Booking Date');
@@ -133,7 +142,7 @@ async function checkReferences(b, excludeId) {
   const placeIds = LEGS.map(([k]) => b[k].place).filter(Boolean);
   const agentIds = [...LEGS.map(([k]) => b[k].agent), b.deliveryAgent].filter(Boolean);
   const [ports, agents] = await Promise.all([
-    Port.find({ _id: { $in: placeIds } }).select('type name').lean(),
+    Port.find({ _id: { $in: placeIds } }).select('type name code').lean(),
     Agent.find({ _id: { $in: agentIds } }).select('ports agentName').lean(),
   ]);
   const portById = new Map(ports.map((p) => [String(p._id), p]));
@@ -154,6 +163,13 @@ async function checkReferences(b, excludeId) {
       if (!a) errors.push(`The chosen ${label} agent no longer exists`);
       else if (!a.ports.some((p) => String(p) === place)) errors.push(`${a.agentName} does not cover ${port.name} (${label})`);
     }
+  }
+  // The Port of Loading decides the portal: a booking loading at Mundra is made in Mundra, whoever got it. Bookings
+  // made before this rule stay where they are and can still be changed there.
+  const { place: polId } = b.portOfLoading;
+  const portal = polId && String(existing?.portOfLoading?.place || '') !== polId && otherPortal(portById.get(polId)?.code);
+  if (portal) {
+    errors.push(`Port of Loading ${portById.get(polId).name} belongs to the ${portal} portal. Press Change Branch, open ${portal} and make this booking there`);
   }
   if (b.deliveryAgent && !agentById.has(b.deliveryAgent)) errors.push('The chosen Delivery Agent no longer exists');
 
@@ -182,7 +198,7 @@ async function checkReferences(b, excludeId) {
   }
 
   // Ref No / DO No: unique across all bookings, with a message naming the other booking.
-  const not = excludeId ? { _id: { $ne: excludeId } } : {};
+  const not = existing ? { _id: { $ne: existing._id } } : {};
   const [refTaken, doTaken] = await Promise.all([
     b.refNo && Booking.findOne({ refNo: b.refNo, ...not }).select('bookingNo').lean(),
     b.doNo && Booking.findOne({ doNo: b.doNo, ...not }).select('bookingNo').lean(),
@@ -290,7 +306,8 @@ export const bookingOptions = asyncHandler(async (_req, res) => {
     Depot.find().select('name location').sort({ name: 1 }).collation(COLLATION).lean(),
     availableStock(),
   ]);
-  res.json({ ports, agents, clients, people, vessels, carriers, depots, stock });
+  // portal: the other branch's portal that makes the bookings loading at this port ('' = here).
+  res.json({ ports: ports.map((p) => ({ ...p, portal: otherPortal(p.code) })), agents, clients, people, vessels, carriers, depots, stock });
 });
 
 /**
@@ -488,7 +505,7 @@ export const updateBooking = asyncHandler(async (req, res) => {
   const booking = await Booking.findById(req.params.id);
   if (!booking) throw new AppError('Booking not found', 404);
   const data = cleanBooking(req.body);
-  await checkReferences(data, booking._id);
+  await checkReferences(data, booking);
   await checkDepotOut(booking, data);
   // Ref No / DO No may be cleared on edit.
   if (!data.refNo) booking.refNo = undefined;

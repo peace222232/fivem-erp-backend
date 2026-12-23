@@ -10,6 +10,7 @@ import { blNotReady } from '../utils/blReady.js';
 import { assertNoSwitchBl } from '../utils/switchBl.js';
 import { asyncHandler, AppError } from '../middleware/asyncHandler.js';
 import { toDate, blank, branchTimeZone } from '../utils/dates.js';
+import { usedElsewhere } from '../utils/branchModel.js';
 
 // Bill of Lading → Split or Merge BL (group a booking's Depot Out containers into BLs) and Bill of Lading (fill in, print).
 
@@ -58,10 +59,16 @@ export function mmyy(date = new Date()) {
   return `${get('month')}${get('year')}`;
 }
 
-/** The running number never restarts: one counter for every month and port, so no two BLs share a number. */
+/**
+ * The running number never restarts: one counter for every month and port, so no two BLs share a number. Each branch
+ * has its own counter, so a number another branch has already given is passed over.
+ */
 async function nextBlNo(polCode) {
-  const { seq } = await Counter.findOneAndUpdate({ _id: 'billOfLading' }, { $inc: { seq: 1 } }, { new: true, upsert: true });
-  return `FVM/${polPart(polCode)}/${mmyy()}/${String(seq).padStart(4, '0')}`;
+  for (;;) {
+    const { seq } = await Counter.findOneAndUpdate({ _id: 'billOfLading' }, { $inc: { seq: 1 } }, { new: true, upsert: true });
+    const no = `FVM/${polPart(polCode)}/${mmyy()}/${String(seq).padStart(4, '0')}`;
+    if (!(await usedElsewhere('BillOfLading', 'blNo', no))) return no;
+  }
 }
 
 /* ---------- helpers ---------- */

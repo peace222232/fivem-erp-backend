@@ -164,12 +164,12 @@ async function checkReferences(b, existing) {
       else if (!a.ports.some((p) => String(p) === place)) errors.push(`${a.agentName} does not cover ${port.name} (${label})`);
     }
   }
-  // The Port of Loading decides the portal: a booking loading at Mundra is made in Mundra, whoever got it. Bookings
+  // The Port of Loading decides the portal: a booking loading at Mundra is made by the Mundra team, whoever got it. Bookings
   // made before this rule stay where they are and can still be changed there.
   const { place: polId } = b.portOfLoading;
   const portal = polId && String(existing?.portOfLoading?.place || '') !== polId && otherPortal(portById.get(polId)?.code);
   if (portal) {
-    errors.push(`Port of Loading ${portById.get(polId).name} belongs to the ${portal} portal. Press Change Branch, open ${portal} and make this booking there`);
+    errors.push(`${portById.get(polId).name} belongs to the ${portal} portal. The ${portal} team must make this booking`);
   }
   if (b.deliveryAgent && !agentById.has(b.deliveryAgent)) errors.push('The chosen Delivery Agent no longer exists');
 

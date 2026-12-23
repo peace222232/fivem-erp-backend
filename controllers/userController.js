@@ -34,12 +34,15 @@ const checkRole = (v) => {
   return v;
 };
 
-/** The ticked branches from the form: known codes only, at least one. */
-const checkBranches = (v) => {
+/** The chosen portal from the form: known codes only. Staff and Accounts work in one portal; only Admin enters them all. */
+const checkBranches = (v, role) => {
   const list = [...new Set((Array.isArray(v) ? v : []).map((x) => String(x).toUpperCase()))];
   const bad = list.find((c) => !BRANCHES[c]);
   if (bad) throw new AppError(`Unknown branch ${bad}`);
-  if (!list.length) throw new AppError('Tick at least one branch');
+  if (!list.length) throw new AppError('Choose the portal this person works in');
+  if (role !== 'Admin' && list.length > 1) {
+    throw new AppError('The portals are separate: a Staff or Accounts login can enter one portal only. Choose one.');
+  }
   return BRANCH_CODES.filter((c) => list.includes(c));
 };
 
@@ -76,13 +79,14 @@ export const listUsers = asyncHandler(async (req, res) => {
 
 export const createUser = asyncHandler(async (req, res) => {
   const b = req.body || {};
+  const role = checkRole(b.role || 'Staff');
   const user = await User.create({
     name: String(b.name ?? '').trim(),
     email: cleanEmail(b.email),
     password: checkPassword(b.password),
-    role: checkRole(b.role || 'Staff'),
-    // A new login gets the branch being worked in unless other branches are ticked.
-    branches: checkBranches(b.branches === undefined ? [req.branch?.code || 'MUM'] : b.branches),
+    role,
+    // A new login gets the branch being worked in unless another one is chosen.
+    branches: checkBranches(b.branches === undefined ? [req.branch?.code || 'MUM'] : b.branches, role),
     isActive: true,
   });
   res.status(201).json(view(user));
@@ -107,9 +111,11 @@ export const updateUser = asyncHandler(async (req, res) => {
 
   if (b.name !== undefined) user.name = String(b.name).trim();
   if (b.email !== undefined) user.email = cleanEmail(b.email);
-  user.role = role;
   user.isActive = isActive;
-  if (b.branches !== undefined) user.branches = checkBranches(b.branches);
+  // Logins ticked for two portals before this rule keep working until Admin chooses one of them.
+  const wasAdmin = user.role === 'Admin';
+  if (b.branches !== undefined || (wasAdmin && role !== 'Admin')) user.branches = checkBranches(b.branches ?? user.branches, role);
+  user.role = role;
   await user.save();
   res.json(view(user));
 });

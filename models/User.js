@@ -12,7 +12,7 @@ const userSchema = new mongoose.Schema(
     password: { type: String, required: true, minlength: 6, select: false },
     role: { type: String, enum: { values: ROLES, message: 'Role must be Admin, Staff or Accounts' }, default: 'Staff' },
     isActive: { type: Boolean, default: true },
-    // Branches this login may enter (Admin enters all of them whatever is ticked here).
+    // The branch this login may enter: one for Staff and Accounts (Admin enters all of them whatever is stored here).
     branches: {
       type: [{ type: String, enum: { values: BRANCH_CODES, message: 'Unknown branch' } }],
       default: ['MUM'],
